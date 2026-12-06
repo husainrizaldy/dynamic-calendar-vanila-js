@@ -4,7 +4,8 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 
 ## Features
 
-- **Month view** for any month and year, with today's date marked.
+- **Month view** for any month and year, with today's date marked. The grid always shows 6 weeks (42 cells), so its height never jumps between months.
+- **Adjacent days**: dates from the previous and next month fill the leading and trailing cells in a muted color. Clicking one moves to that month and selects the date.
 - **Navigation** with Previous / Next buttons or the Year and Month dropdowns. Buttons and dropdowns always stay in sync, and the year list grows automatically when you navigate past its initial ±10 year range.
 - **Today button** jumps back to the current month from anywhere.
 - **Date selection**: click a date to select it, click again to deselect. The selection is kept when you navigate away and come back.
@@ -74,7 +75,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 2. **Base**: box-sizing reset and `body` defaults.
 3. **Layout**: `.container`.
 4. **Components**: `.btn`, `.form-select`, and the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`).
-5. **States**: `.active`, `.is-today`, `.is-highlighted`, always combined with a component class, e.g. `.calendar-day.is-today`.
+5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, always combined with a component class, e.g. `.calendar-day.is-today`.
 6. **Utilities**: single-purpose classes (`.d-flex`, `.flex-wrap`, `.gap-2`, `.mb-fluid`, `.d-none`, `.d-sm-*`, `.d-md-*`), marked `!important` so they always win over component styles.
 
 Components expose their changeable values as local custom properties. A variant only overrides those values instead of repeating whole rules:
@@ -108,8 +109,8 @@ Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch
 
 `index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has four parts:
 
-1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, and `toDateKey`. Dates are compared as `YYYY-MM-DD` strings.
+1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`.
+2. **Date helpers**: pure functions with no DOM access, such as `getFirstWeekday`, `addMonths`, `toDateKey`, and `parseDateKey`. Dates are compared as `YYYY-MM-DD` strings.
 3. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
 4. **`Calendar` class**: one instance per `[data-calendar]` element.
 
@@ -123,6 +124,7 @@ user event ──► setState(patch) ──► render() ──► DOM
 - Event handlers never touch the DOM directly; they only call `setState`, which re-renders.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render, and focus is restored to the clicked date.
+- Each of the 42 date cells is built with `new Date(year, month, index - firstWeekday + 1)`. `Date` rolls day numbers below 1 or past the month's end over into the adjacent month, so no extra math is needed for the leading and trailing days.
 
 ## Accessibility
 

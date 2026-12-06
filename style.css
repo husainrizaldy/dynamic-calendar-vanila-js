@@ -8,6 +8,7 @@
     --color-selected: #4caf50;
     --color-border: #ddd;
     --color-hover: #f0f0ff;
+    --color-muted: #aaa;
     --color-white: #fff;
 
     --radius: 6px;
@@ -158,6 +159,10 @@ body {
     padding: 0;
     font-size: var(--font-day);
     border: 1px solid var(--color-border);
+}
+
+.calendar-day.is-outside {
+    color: var(--color-muted);
 }
 
 .calendar-day.is-today {

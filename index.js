@@ -5,10 +5,7 @@ const MONTHS = [
 ];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const YEAR_RANGE = 10;
-
-function getDaysInMonth(year, month) {
-    return new Date(year, month + 1, 0).getDate();
-}
+const GRID_CELLS = 42;
 
 function getFirstWeekday(year, month) {
     return new Date(year, month, 1).getDay();
@@ -23,6 +20,11 @@ function toDateKey(year, month, day) {
     const mm = String(month + 1).padStart(2, "0");
     const dd = String(day).padStart(2, "0");
     return `${year}-${mm}-${dd}`;
+}
+
+function parseDateKey(key) {
+    const [year, month, day] = key.split("-").map(Number);
+    return { year, month: month - 1, day };
 }
 
 function getTodayKey() {
@@ -151,7 +153,8 @@ class Calendar {
 
     toggleDate(date) {
         const { selectedDate } = this.state;
-        this.setState({ selectedDate: selectedDate === date ? null : date });
+        const { year, month } = parseDateKey(date);
+        this.setState({ year, month, selectedDate: selectedDate === date ? null : date });
         this.grid.querySelector(`[data-date="${date}"]`).focus();
     }
 
@@ -181,20 +184,18 @@ class Calendar {
         const firstWeekday = getFirstWeekday(year, month);
         const todayKey = getTodayKey();
 
-        const emptyCells = Array.from({ length: firstWeekday }, () =>
-            createElement("div", { classes: ["calendar-day-empty"] })
-        );
-        const dayCells = Array.from({ length: getDaysInMonth(year, month) }, (_, index) =>
-            this.createDayCell(index + 1, (firstWeekday + index) % 7, todayKey)
-        );
-
         this.dayCells.forEach(cell => cell.remove());
-        this.dayCells = [...emptyCells, ...dayCells];
+        this.dayCells = Array.from({ length: GRID_CELLS }, (_, index) =>
+            this.createDayCell(new Date(year, month, index - firstWeekday + 1), todayKey)
+        );
         this.grid.append(...this.dayCells);
     }
 
-    createDayCell(day, weekday, todayKey) {
-        const { year, month, selectedDate, highlightedWeekday } = this.state;
+    createDayCell(cellDate, todayKey) {
+        const { month: viewMonth, selectedDate, highlightedWeekday } = this.state;
+        const year = cellDate.getFullYear();
+        const month = cellDate.getMonth();
+        const day = cellDate.getDate();
         const date = toDateKey(year, month, day);
         const isToday = date === todayKey;
         const isSelected = date === selectedDate;
@@ -210,7 +211,8 @@ class Calendar {
             }
         });
         cell.classList.toggle("is-today", isToday);
-        cell.classList.toggle("is-highlighted", weekday === highlightedWeekday);
+        cell.classList.toggle("is-outside", month !== viewMonth);
+        cell.classList.toggle("is-highlighted", cellDate.getDay() === highlightedWeekday);
         cell.classList.toggle("active", isSelected);
         if (isToday) {
             cell.setAttribute("aria-current", "date");

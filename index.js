@@ -6,7 +6,8 @@ const MONTHS = [
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
-const STORAGE_KEY = "calendar-events";
+const EVENTS_KEY = "calendar-events";
+const SETTINGS_KEY = "calendar-settings";
 
 function getDaysInMonth(year, month) {
     return new Date(year, month + 1, 0).getDate();
@@ -14,6 +15,14 @@ function getDaysInMonth(year, month) {
 
 function getFirstWeekday(year, month) {
     return new Date(year, month, 1).getDay();
+}
+
+function getWeekdayOffset(weekday, weekStart) {
+    return (weekday - weekStart + 7) % 7;
+}
+
+function isValidWeekday(value) {
+    return Number.isInteger(value) && value >= 0 && value < 7;
 }
 
 function addMonths(year, month, delta) {
@@ -84,16 +93,16 @@ function addMonthsToKey(key, delta) {
     return toDateKey(target.year, target.month, Math.min(day, getDaysInMonth(target.year, target.month)));
 }
 
-function getKeyboardTarget(key, pressedKey, shiftKey) {
-    const weekday = keyToDate(key).getDay();
+function getKeyboardTarget(key, pressedKey, shiftKey, weekStart) {
+    const offset = getWeekdayOffset(keyToDate(key).getDay(), weekStart);
     const monthStep = shiftKey ? 12 : 1;
     switch (pressedKey) {
         case "ArrowLeft": return addDaysToKey(key, -1);
         case "ArrowRight": return addDaysToKey(key, 1);
         case "ArrowUp": return addDaysToKey(key, -7);
         case "ArrowDown": return addDaysToKey(key, 7);
-        case "Home": return addDaysToKey(key, -weekday);
-        case "End": return addDaysToKey(key, 6 - weekday);
+        case "Home": return addDaysToKey(key, -offset);
+        case "End": return addDaysToKey(key, 6 - offset);
         case "PageUp": return addMonthsToKey(key, -monthStep);
         case "PageDown": return addMonthsToKey(key, monthStep);
         default: return null;
@@ -108,7 +117,7 @@ function compareEvents(a, b) {
     return a.time.localeCompare(b.time) || a.title.localeCompare(b.title);
 }
 
-function loadEvents(storageKey) {
+function loadObject(storageKey) {
     try {
         const data = JSON.parse(localStorage.getItem(storageKey));
         return data && typeof data === "object" && !Array.isArray(data) ? data : {};
@@ -117,8 +126,8 @@ function loadEvents(storageKey) {
     }
 }
 
-function saveEvents(storageKey, events) {
-    localStorage.setItem(storageKey, JSON.stringify(events));
+function saveObject(storageKey, value) {
+    localStorage.setItem(storageKey, JSON.stringify(value));
 }
 
 function createElement(tag, { classes = [], text, attrs = {} } = {}) {
@@ -146,9 +155,14 @@ class Calendar {
         this.dialog = root.querySelector("[data-calendar-dialog]");
         this.dialogTitle = root.querySelector("[data-calendar-dialog-title]");
         this.form = root.querySelector("[data-calendar-form]");
-        this.storageKey = root.dataset.calendar ? `${STORAGE_KEY}:${root.dataset.calendar}` : STORAGE_KEY;
-        this.paramPrefix = root.dataset.calendar ? `${root.dataset.calendar}-` : "";
+        this.weekStartSelect = root.querySelector("[data-calendar-week-start]");
 
+        const name = root.dataset.calendar;
+        this.eventsKey = name ? `${EVENTS_KEY}:${name}` : EVENTS_KEY;
+        this.settingsKey = name ? `${SETTINGS_KEY}:${name}` : SETTINGS_KEY;
+        this.paramPrefix = name ? `${name}-` : "";
+
+        const { weekStart } = loadObject(this.settingsKey);
         const today = new Date();
         this.state = {
             year: today.getFullYear(),
@@ -156,7 +170,8 @@ class Calendar {
             selectedDate: null,
             focusedDate: null,
             highlightedWeekday: null,
-            events: loadEvents(this.storageKey),
+            weekStart: isValidWeekday(weekStart) ? weekStart : 0,
+            events: loadObject(this.eventsKey),
             ...this.readUrlState()
         };
 
@@ -267,6 +282,7 @@ class Calendar {
         this.prevButton.addEventListener("click", () => this.changeMonth(-1));
         this.nextButton.addEventListener("click", () => this.changeMonth(1));
         this.todayButton.addEventListener("click", () => this.goToToday());
+        this.weekStartSelect.addEventListener("change", () => this.changeWeekStart(Number(this.weekStartSelect.value)));
         this.grid.addEventListener("click", event => this.handleGridClick(event));
         this.grid.addEventListener("keydown", event => this.handleGridKeydown(event));
         this.addButton.addEventListener("click", () => this.openDialog());
@@ -313,8 +329,13 @@ class Calendar {
     }
 
     updateEvents(events) {
-        saveEvents(this.storageKey, events);
+        saveObject(this.eventsKey, events);
         this.setState({ events });
+    }
+
+    changeWeekStart(weekStart) {
+        saveObject(this.settingsKey, { weekStart });
+        this.setState({ weekStart });
     }
 
     changeMonth(delta) {
@@ -346,7 +367,7 @@ class Calendar {
             return;
         }
 
-        const target = getKeyboardTarget(dayCell.dataset.date, event.key, event.shiftKey);
+        const target = getKeyboardTarget(dayCell.dataset.date, event.key, event.shiftKey, this.state.weekStart);
         if (target) {
             event.preventDefault();
             this.moveFocus(target);
@@ -382,12 +403,13 @@ class Calendar {
     }
 
     render() {
-        const { year, month } = this.state;
+        const { year, month, weekStart } = this.state;
         this.title.textContent = `${MONTHS[month]} ${year}`;
 
         this.ensureYearOption(year);
         this.yearSelect.value = String(year);
         this.monthSelect.value = String(month);
+        this.weekStartSelect.value = String(weekStart);
 
         this.renderWeekdays();
         this.renderDays();
@@ -428,23 +450,28 @@ class Calendar {
     }
 
     renderWeekdays() {
-        const { highlightedWeekday } = this.state;
+        const { highlightedWeekday, weekStart } = this.state;
         this.weekdayCells.forEach((cell, weekday) => {
             const isActive = weekday === highlightedWeekday;
             cell.classList.toggle("active", isActive);
             cell.setAttribute("aria-pressed", String(isActive));
         });
+
+        if (this.grid.firstElementChild !== this.weekdayCells[weekStart]) {
+            const orderedCells = WEEKDAYS.map((_, index) => this.weekdayCells[(weekStart + index) % 7]);
+            this.grid.prepend(...orderedCells);
+        }
     }
 
     renderDays() {
-        const { year, month } = this.state;
-        const firstWeekday = getFirstWeekday(year, month);
+        const { year, month, weekStart } = this.state;
+        const leadingDays = getWeekdayOffset(getFirstWeekday(year, month), weekStart);
         const todayKey = getTodayKey();
         const tabbableDate = this.getTabbableDate();
 
         this.dayCells.forEach(cell => cell.remove());
         this.dayCells = Array.from({ length: GRID_CELLS }, (_, index) =>
-            this.createDayCell(new Date(year, month, index - firstWeekday + 1), todayKey, tabbableDate)
+            this.createDayCell(new Date(year, month, index - leadingDays + 1), todayKey, tabbableDate)
         );
         this.grid.append(...this.dayCells);
     }

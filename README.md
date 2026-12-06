@@ -12,6 +12,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Agenda**: add events (title and optional time) to the selected date in a dialog, see them listed under the grid, and delete them. Dates with events show a dot. Events are saved in `localStorage`, so they survive a page reload (see [Agenda and Storage](#agenda-and-storage)).
 - **Shareable URL**: the shown month and the selected date are kept in the address bar (`?month=2026-12&date=2026-12-07`). Reloading or sharing the link opens the same view, and the browser's Back / Forward buttons move between visited months (see [URL State](#url-state)).
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
+- **First day of the week**: choose whether weeks start on Sunday or Monday. The choice is saved in `localStorage` (see [Week Start](#week-start)).
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
   - below 401px, weekday headers shorten to a single letter.
@@ -42,6 +43,10 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
         <select class="form-select" data-calendar-year aria-label="Year"></select>
         <select class="form-select" data-calendar-month aria-label="Month"></select>
         <button type="button" class="btn" data-calendar-today>Today</button>
+        <select class="form-select" data-calendar-week-start aria-label="First day of the week">
+            <option value="0">Starts Sunday</option>
+            <option value="1">Starts Monday</option>
+        </select>
     </div>
     <div class="calendar-header mb-fluid">
         <button type="button" class="btn btn-outline-danger btn-square-md-down" data-calendar-prev aria-label="Previous month">
@@ -88,11 +93,12 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 
 | Attribute | Element |
 |---|---|
-| `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage and URL parameters |
+| `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage, settings, and URL parameters |
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
 | `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
 | `data-calendar-today` | Button that jumps to the current month |
+| `data-calendar-week-start` | `<select>` for the first day of the week. Option values are weekday numbers (`0` = Sunday, `1` = Monday, … `6` = Saturday) |
 | `data-calendar-title` | Element showing the current month and year |
 | `data-calendar-grid` | Container the weekday and date cells are rendered into |
 | `data-calendar-agenda-title` | Heading showing the selected date |
@@ -144,9 +150,9 @@ Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch
 
 `index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has five parts:
 
-1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`, `STORAGE_KEY`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `formatDateLabel`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
-3. **Event helpers**: `createId`, `compareEvents`, `loadEvents`, `saveEvents`.
+1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `formatDateLabel`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
+3. **Event and storage helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`.
 4. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
 5. **`Calendar` class**: one instance per `[data-calendar]` element.
 
@@ -157,11 +163,11 @@ user event ──► setState(patch) ──► render() ──► DOM
                                  └─► syncUrl() ──► address bar
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectedDate`, `focusedDate`, `highlightedWeekday`, `events`.
+- All state lives in `this.state`: `year`, `month`, `selectedDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `events`.
 - Event handlers don't change the DOM themselves; they call `setState`, which re-renders. The only exceptions are moving focus and opening the dialog.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render, and focus is restored to the clicked date.
-- Each of the 42 date cells is built with `new Date(year, month, index - firstWeekday + 1)`. `Date` rolls day numbers below 1 or past the month's end over into the adjacent month, so no extra math is needed for the leading and trailing days.
+- Each of the 42 date cells is built with `new Date(year, month, index - leadingDays + 1)`. `Date` rolls day numbers below 1 or past the month's end over into the adjacent month, so no extra math is needed for the leading and trailing days.
 
 ## Keyboard
 
@@ -171,12 +177,29 @@ The date grid uses a **roving tabindex**: only one date has `tabindex="0"`, all 
 |---|---|
 | ← / → | Previous / next day |
 | ↑ / ↓ | Same weekday in the previous / next week |
-| Home / End | First / last day of the week |
+| Home / End | First / last day of the week (follows the chosen week start) |
 | Page Up / Page Down | Same day in the previous / next month |
 | Shift + Page Up / Page Down | Same day in the previous / next year |
 | Enter / Space | Select or deselect the focused date |
 
 Moving past the edge of the month switches the view to that month. When the target month is shorter, the day is clamped (31 March + Page Up → 29 February in a leap year).
+
+## Week Start
+
+`weekStart` is a weekday number like `Date.getDay()` returns (`0` = Sunday, `1` = Monday). Everything that depends on it goes through one helper:
+
+```js
+getWeekdayOffset(weekday, weekStart) === (weekday - weekStart + 7) % 7
+```
+
+It answers "how many days after the start of the week is this weekday?". The `+ 7` keeps the result positive, because `%` in JavaScript can return negative numbers.
+
+- **Leading days**: with Monday as the start, a month beginning on Sunday needs 6 leading days, not 0: `getWeekdayOffset(0, 1) === 6`.
+- **Header order**: the seven weekday cells are created once, in Sunday-first order. Rendering moves them into the order `(weekStart + i) % 7` with `grid.prepend()`, only when the order actually changes, so a focused header keeps its focus.
+- **Home / End** go to offset `0` and `6` of the current week.
+- `highlightedWeekday` and `data-weekday` keep the real weekday number, so a highlight stays on the same day after the week start changes.
+
+The choice is saved as `{ "weekStart": 1 }` under `calendar-settings` (or `calendar-settings:<name>`). It is a personal preference, not part of the view, so it lives in `localStorage` instead of the URL.
 
 ## Agenda and Storage
 

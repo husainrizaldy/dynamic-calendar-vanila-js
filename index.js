@@ -7,6 +7,10 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
 
+function getDaysInMonth(year, month) {
+    return new Date(year, month + 1, 0).getDate();
+}
+
 function getFirstWeekday(year, month) {
     return new Date(year, month, 1).getDay();
 }
@@ -27,9 +31,50 @@ function parseDateKey(key) {
     return { year, month: month - 1, day };
 }
 
+function dateToKey(date) {
+    return toDateKey(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function keyToDate(key) {
+    const { year, month, day } = parseDateKey(key);
+    return new Date(year, month, day);
+}
+
 function getTodayKey() {
-    const today = new Date();
-    return toDateKey(today.getFullYear(), today.getMonth(), today.getDate());
+    return dateToKey(new Date());
+}
+
+function isKeyInMonth(key, year, month) {
+    const parsed = parseDateKey(key);
+    return parsed.year === year && parsed.month === month;
+}
+
+function addDaysToKey(key, delta) {
+    const date = keyToDate(key);
+    date.setDate(date.getDate() + delta);
+    return dateToKey(date);
+}
+
+function addMonthsToKey(key, delta) {
+    const { year, month, day } = parseDateKey(key);
+    const target = addMonths(year, month, delta);
+    return toDateKey(target.year, target.month, Math.min(day, getDaysInMonth(target.year, target.month)));
+}
+
+function getKeyboardTarget(key, pressedKey, shiftKey) {
+    const weekday = keyToDate(key).getDay();
+    const monthStep = shiftKey ? 12 : 1;
+    switch (pressedKey) {
+        case "ArrowLeft": return addDaysToKey(key, -1);
+        case "ArrowRight": return addDaysToKey(key, 1);
+        case "ArrowUp": return addDaysToKey(key, -7);
+        case "ArrowDown": return addDaysToKey(key, 7);
+        case "Home": return addDaysToKey(key, -weekday);
+        case "End": return addDaysToKey(key, 6 - weekday);
+        case "PageUp": return addMonthsToKey(key, -monthStep);
+        case "PageDown": return addMonthsToKey(key, monthStep);
+        default: return null;
+    }
 }
 
 function createElement(tag, { classes = [], text, attrs = {} } = {}) {
@@ -57,6 +102,7 @@ class Calendar {
             year: today.getFullYear(),
             month: today.getMonth(),
             selectedDate: null,
+            focusedDate: null,
             highlightedWeekday: null
         };
 
@@ -121,6 +167,7 @@ class Calendar {
         this.nextButton.addEventListener("click", () => this.changeMonth(1));
         this.todayButton.addEventListener("click", () => this.goToToday());
         this.grid.addEventListener("click", event => this.handleGridClick(event));
+        this.grid.addEventListener("keydown", event => this.handleGridKeydown(event));
     }
 
     changeMonth(delta) {
@@ -146,6 +193,29 @@ class Calendar {
         }
     }
 
+    handleGridKeydown(event) {
+        const dayCell = event.target.closest("[data-date]");
+        if (!dayCell) {
+            return;
+        }
+
+        const target = getKeyboardTarget(dayCell.dataset.date, event.key, event.shiftKey);
+        if (target) {
+            event.preventDefault();
+            this.moveFocus(target);
+        }
+    }
+
+    moveFocus(date) {
+        const { year, month } = parseDateKey(date);
+        this.setState({ year, month, focusedDate: date });
+        this.focusDate(date);
+    }
+
+    focusDate(date) {
+        this.grid.querySelector(`[data-date="${date}"]`).focus();
+    }
+
     toggleWeekday(weekday) {
         const { highlightedWeekday } = this.state;
         this.setState({ highlightedWeekday: highlightedWeekday === weekday ? null : weekday });
@@ -154,8 +224,14 @@ class Calendar {
     toggleDate(date) {
         const { selectedDate } = this.state;
         const { year, month } = parseDateKey(date);
-        this.setState({ year, month, selectedDate: selectedDate === date ? null : date });
-        this.grid.querySelector(`[data-date="${date}"]`).focus();
+        this.setState({ year, month, focusedDate: date, selectedDate: selectedDate === date ? null : date });
+        this.focusDate(date);
+    }
+
+    getTabbableDate() {
+        const { year, month, focusedDate, selectedDate } = this.state;
+        const candidates = [focusedDate, selectedDate, getTodayKey()];
+        return candidates.find(key => key && isKeyInMonth(key, year, month)) ?? toDateKey(year, month, 1);
     }
 
     render() {
@@ -183,20 +259,21 @@ class Calendar {
         const { year, month } = this.state;
         const firstWeekday = getFirstWeekday(year, month);
         const todayKey = getTodayKey();
+        const tabbableDate = this.getTabbableDate();
 
         this.dayCells.forEach(cell => cell.remove());
         this.dayCells = Array.from({ length: GRID_CELLS }, (_, index) =>
-            this.createDayCell(new Date(year, month, index - firstWeekday + 1), todayKey)
+            this.createDayCell(new Date(year, month, index - firstWeekday + 1), todayKey, tabbableDate)
         );
         this.grid.append(...this.dayCells);
     }
 
-    createDayCell(cellDate, todayKey) {
+    createDayCell(cellDate, todayKey, tabbableDate) {
         const { month: viewMonth, selectedDate, highlightedWeekday } = this.state;
         const year = cellDate.getFullYear();
         const month = cellDate.getMonth();
         const day = cellDate.getDate();
-        const date = toDateKey(year, month, day);
+        const date = dateToKey(cellDate);
         const isToday = date === todayKey;
         const isSelected = date === selectedDate;
 
@@ -205,6 +282,7 @@ class Calendar {
             text: day,
             attrs: {
                 type: "button",
+                tabindex: date === tabbableDate ? "0" : "-1",
                 "data-date": date,
                 "aria-label": `${day} ${MONTHS[month]} ${year}`,
                 "aria-pressed": String(isSelected)

@@ -13,6 +13,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
   - below 401px, weekday headers shorten to a single letter.
+- **Keyboard navigation** inside the date grid with arrow keys, Home / End, and Page Up / Page Down (see [Keyboard](#keyboard)).
 - **Keyboard and screen reader support** (see [Accessibility](#accessibility)).
 
 ## Getting Started
@@ -110,7 +111,7 @@ Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch
 `index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has four parts:
 
 1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`.
-2. **Date helpers**: pure functions with no DOM access, such as `getFirstWeekday`, `addMonths`, `toDateKey`, and `parseDateKey`. Dates are compared as `YYYY-MM-DD` strings.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
 3. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
 4. **`Calendar` class**: one instance per `[data-calendar]` element.
 
@@ -120,15 +121,30 @@ Inside `Calendar`, data flows in one direction:
 user event ──► setState(patch) ──► render() ──► DOM
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectedDate`, `highlightedWeekday`.
+- All state lives in `this.state`: `year`, `month`, `selectedDate`, `focusedDate`, `highlightedWeekday`.
 - Event handlers never touch the DOM directly; they only call `setState`, which re-renders.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render, and focus is restored to the clicked date.
 - Each of the 42 date cells is built with `new Date(year, month, index - firstWeekday + 1)`. `Date` rolls day numbers below 1 or past the month's end over into the adjacent month, so no extra math is needed for the leading and trailing days.
 
+## Keyboard
+
+The date grid uses a **roving tabindex**: only one date has `tabindex="0"`, all others have `tabindex="-1"`. Tab enters the grid once and leaves it on the next press, instead of stopping on every date. The tabbable date is the last focused date, else the selected date, else today, else the 1st, whichever is in the shown month.
+
+| Key | Action |
+|---|---|
+| ← / → | Previous / next day |
+| ↑ / ↓ | Same weekday in the previous / next week |
+| Home / End | First / last day of the week |
+| Page Up / Page Down | Same day in the previous / next month |
+| Shift + Page Up / Page Down | Same day in the previous / next year |
+| Enter / Space | Select or deselect the focused date |
+
+Moving past the edge of the month switches the view to that month. When the target month is shorter, the day is clamped (31 March + Page Up → 29 February in a leap year).
+
 ## Accessibility
 
-- Every interactive cell is a native `<button>`, so Tab, Enter, and Space work without extra code.
+- Every interactive cell is a native `<button>`, so Enter and Space work without extra code.
 - Selected cells use `aria-pressed`, today's date uses `aria-current="date"`, and the month title is an `aria-live` region.
 - Weekday headers keep the full name in `aria-label`, so screen readers say "Mon" even when only "M" is shown.
 - Visible focus outlines via `:focus-visible`, and touch targets of at least 44px for the navigation buttons on small screens.

@@ -6,6 +6,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 
 - **Month view** for any month and year, with today's date marked.
 - **Navigation** with Previous / Next buttons or the Year and Month dropdowns. Buttons and dropdowns always stay in sync, and the year list grows automatically when you navigate past its initial ±10 year range.
+- **Today button** jumps back to the current month from anywhere.
 - **Date selection**: click a date to select it, click again to deselect. The selection is kept when you navigate away and come back.
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
 - **Responsive layout** that scales fluidly from small phones to desktop:
@@ -36,6 +37,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
     <div class="d-flex flex-wrap gap-2 mb-fluid">
         <select class="form-select" data-calendar-year aria-label="Year"></select>
         <select class="form-select" data-calendar-month aria-label="Month"></select>
+        <button type="button" class="btn" data-calendar-today>Today</button>
     </div>
     <div class="calendar-header mb-fluid">
         <button type="button" class="btn btn-outline-danger btn-square-md-down" data-calendar-prev aria-label="Previous month">
@@ -60,6 +62,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
 | `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
+| `data-calendar-today` | Button that jumps to the current month |
 | `data-calendar-title` | Element showing the current month and year |
 | `data-calendar-grid` | Container the weekday and date cells are rendered into |
 

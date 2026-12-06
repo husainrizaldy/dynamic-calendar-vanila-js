@@ -46,6 +46,7 @@ class Calendar {
         this.monthSelect = root.querySelector("[data-calendar-month]");
         this.prevButton = root.querySelector("[data-calendar-prev]");
         this.nextButton = root.querySelector("[data-calendar-next]");
+        this.todayButton = root.querySelector("[data-calendar-today]");
         this.title = root.querySelector("[data-calendar-title]");
         this.grid = root.querySelector("[data-calendar-grid]");
 
@@ -116,12 +117,18 @@ class Calendar {
         this.monthSelect.addEventListener("change", () => this.setState({ month: Number(this.monthSelect.value) }));
         this.prevButton.addEventListener("click", () => this.changeMonth(-1));
         this.nextButton.addEventListener("click", () => this.changeMonth(1));
+        this.todayButton.addEventListener("click", () => this.goToToday());
         this.grid.addEventListener("click", event => this.handleGridClick(event));
     }
 
     changeMonth(delta) {
         const { year, month } = this.state;
         this.setState(addMonths(year, month, delta));
+    }
+
+    goToToday() {
+        const today = new Date();
+        this.setState({ year: today.getFullYear(), month: today.getMonth() });
     }
 
     handleGridClick(event) {

@@ -32,6 +32,23 @@ function parseDateKey(key) {
     return { year, month: month - 1, day };
 }
 
+function toMonthKey(year, month) {
+    return toDateKey(year, month, 1).slice(0, 7);
+}
+
+function parseMonthKey(key) {
+    const [year, month] = key.split("-").map(Number);
+    return { year, month: month - 1 };
+}
+
+function isValidMonthKey(key) {
+    return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(key ?? "");
+}
+
+function isValidDateKey(key) {
+    return /^[1-9]\d{3}-\d{2}-\d{2}$/.test(key ?? "") && dateToKey(keyToDate(key)) === key;
+}
+
 function dateToKey(date) {
     return toDateKey(date.getFullYear(), date.getMonth(), date.getDate());
 }
@@ -130,6 +147,7 @@ class Calendar {
         this.dialogTitle = root.querySelector("[data-calendar-dialog-title]");
         this.form = root.querySelector("[data-calendar-form]");
         this.storageKey = root.dataset.calendar ? `${STORAGE_KEY}:${root.dataset.calendar}` : STORAGE_KEY;
+        this.paramPrefix = root.dataset.calendar ? `${root.dataset.calendar}-` : "";
 
         const today = new Date();
         this.state = {
@@ -138,7 +156,8 @@ class Calendar {
             selectedDate: null,
             focusedDate: null,
             highlightedWeekday: null,
-            events: loadEvents(this.storageKey)
+            events: loadEvents(this.storageKey),
+            ...this.readUrlState()
         };
 
         this.populateYearSelect();
@@ -149,11 +168,58 @@ class Calendar {
 
         this.bindEvents();
         this.render();
+        this.syncUrl({ initial: true });
     }
 
     setState(patch) {
         this.state = { ...this.state, ...patch };
         this.render();
+        this.syncUrl();
+    }
+
+    param(name) {
+        return this.paramPrefix + name;
+    }
+
+    readUrlState() {
+        const params = new URLSearchParams(location.search);
+        const date = params.get(this.param("date"));
+        const view = params.get(this.param("month"));
+        const state = { selectedDate: null };
+
+        if (isValidDateKey(date)) {
+            const { year, month } = parseDateKey(date);
+            Object.assign(state, { year, month, selectedDate: date });
+        }
+        if (isValidMonthKey(view)) {
+            Object.assign(state, parseMonthKey(view));
+        }
+        return state;
+    }
+
+    syncUrl({ initial = false } = {}) {
+        const { year, month, selectedDate } = this.state;
+        const params = new URLSearchParams(location.search);
+        const monthKey = toMonthKey(year, month);
+        const monthChanged = params.get(this.param("month")) !== monthKey;
+
+        params.set(this.param("month"), monthKey);
+        if (selectedDate) {
+            params.set(this.param("date"), selectedDate);
+        } else {
+            params.delete(this.param("date"));
+        }
+
+        const search = `?${params}`;
+        if (search === location.search) {
+            return;
+        }
+        const url = location.pathname + search + location.hash;
+        if (monthChanged && !initial) {
+            history.pushState(null, "", url);
+        } else {
+            history.replaceState(null, "", url);
+        }
     }
 
     populateYearSelect() {
@@ -207,6 +273,7 @@ class Calendar {
         this.form.addEventListener("submit", event => this.handleFormSubmit(event));
         this.dialog.addEventListener("close", () => this.form.reset());
         this.agendaList.addEventListener("click", event => this.handleAgendaClick(event));
+        window.addEventListener("popstate", () => this.setState(this.readUrlState()));
     }
 
     openDialog() {

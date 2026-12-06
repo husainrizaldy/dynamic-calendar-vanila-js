@@ -10,6 +10,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Today button** jumps back to the current month from anywhere.
 - **Date selection**: click a date to select it, click again to deselect. The selection is kept when you navigate away and come back.
 - **Agenda**: add events (title and optional time) to the selected date in a dialog, see them listed under the grid, and delete them. Dates with events show a dot. Events are saved in `localStorage`, so they survive a page reload (see [Agenda and Storage](#agenda-and-storage)).
+- **Shareable URL**: the shown month and the selected date are kept in the address bar (`?month=2026-12&date=2026-12-07`). Reloading or sharing the link opens the same view, and the browser's Back / Forward buttons move between visited months (see [URL State](#url-state)).
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
@@ -87,7 +88,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 
 | Attribute | Element |
 |---|---|
-| `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage |
+| `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage and URL parameters |
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
 | `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
@@ -144,7 +145,7 @@ Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch
 `index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has five parts:
 
 1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`, `STORAGE_KEY`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `formatDateLabel`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `formatDateLabel`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
 3. **Event helpers**: `createId`, `compareEvents`, `loadEvents`, `saveEvents`.
 4. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
 5. **`Calendar` class**: one instance per `[data-calendar]` element.
@@ -153,6 +154,7 @@ Inside `Calendar`, data flows in one direction:
 
 ```
 user event ──► setState(patch) ──► render() ──► DOM
+                                 └─► syncUrl() ──► address bar
 ```
 
 - All state lives in `this.state`: `year`, `month`, `selectedDate`, `focusedDate`, `highlightedWeekday`, `events`.
@@ -201,6 +203,23 @@ The dialog is a native `<dialog>` with `<form method="dialog">`:
 - Validation is plain HTML: `required`, `maxlength="80"`, and `pattern=".*\S.*"` to reject a title made only of spaces. `:user-invalid` marks the field red only after the user has interacted with it.
 - Values are read with `FormData`, and the form is reset on the dialog's `close` event.
 
+## URL State
+
+The URL is a second place the view is stored, next to `this.state`:
+
+| Parameter | Format | Meaning |
+|---|---|---|
+| `month` | `YYYY-MM` | Shown month |
+| `date` | `YYYY-MM-DD` | Selected date, left out when nothing is selected |
+
+For `data-calendar="work"` the names get a prefix (`work-month`, `work-date`), so several calendars can share one URL. Other query parameters are kept as they are.
+
+- **On load**, `readUrlState()` reads the parameters with `URLSearchParams` and merges them into the first state. Invalid values (e.g. `month=2026-13` or `date=2026-02-30`) are ignored. A valid date round-trips through `Date` unchanged, which is how impossible dates are caught.
+- **On every `setState`**, `syncUrl()` writes the state back. Changing the month uses `history.pushState`, which adds a history entry. Selecting a date only uses `history.replaceState`, so clicking dates doesn't fill up the Back button. The first sync on load also uses `replaceState`.
+- **On Back / Forward**, the `popstate` event calls `setState(readUrlState())`. The URL then already matches the state, so `syncUrl()` sees nothing to change and doesn't push again. That comparison is what stops a loop between the two.
+
+Only the query string changes, never the path. The HTML spec allows that on `file://` pages too, but browsers have been stricter with `file://` history in the past; if Back / Forward misbehaves there, serve the folder with a local server.
+
 ## Accessibility
 
 - Every interactive cell is a native `<button>`, so Enter and Space work without extra code.
@@ -211,4 +230,4 @@ The dialog is a native `<dialog>` with `<form method="dialog">`:
 
 ## Browser Support
 
-Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, the `<dialog>` element, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.
+Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, the `<dialog>` element, the History API, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.

@@ -6,62 +6,72 @@ document.addEventListener("DOMContentLoaded", function () {
     const selectYear = document.getElementById("selectYear");
     const selectMonth = document.getElementById("selectMonth");
 
-    let selectedDay = null;
+    const MONTHS = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ];
+    const DAYS_OF_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const YEAR_RANGE = 10;
+
     let currentYear = null;
     let currentMonth = null;
+    let selectedWeekday = null;
+    let selectedDate = null;
 
     function initialize() {
-        const currentDate = new Date();
-        currentYear = currentDate.getFullYear();
-        currentMonth = currentDate.getMonth();
-        renderCalendar();
-        populateYearDropdown();
+        const today = new Date();
+        currentYear = today.getFullYear();
+        currentMonth = today.getMonth();
+
+        populateYearDropdown(currentYear);
         populateMonthDropdown();
+        renderCalendar();
     }
 
-    function populateYearDropdown() {
-        const currentYear = new Date().getFullYear();
-
-        for (let year = currentYear - 10; year <= currentYear + 10; year++) {
-            const option = document.createElement("option");
-            option.value = year;
-            option.textContent = year;
-            selectYear.appendChild(option);
+    function populateYearDropdown(centerYear) {
+        for (let year = centerYear - YEAR_RANGE; year <= centerYear + YEAR_RANGE; year++) {
+            selectYear.appendChild(createYearOption(year));
         }
+    }
 
-        // Set nilai default dropdown tahun
+    function createYearOption(year) {
+        const option = document.createElement("option");
+        option.value = year;
+        option.textContent = year;
+        return option;
+    }
+
+    function ensureYearOption(year) {
+        const years = Array.from(selectYear.options, option => parseInt(option.value, 10));
+        if (years.includes(year)) return;
+
+        const option = createYearOption(year);
+        const nextOption = Array.from(selectYear.options).find(o => parseInt(o.value, 10) > year);
+        selectYear.insertBefore(option, nextOption || null);
+    }
+
+    function populateMonthDropdown() {
+        MONTHS.forEach((name, index) => {
+            const option = document.createElement("option");
+            option.value = index;
+            option.textContent = name;
+            selectMonth.appendChild(option);
+        });
+    }
+
+    function syncDropdowns() {
+        ensureYearOption(currentYear);
         selectYear.value = currentYear.toString();
+        selectMonth.value = currentMonth.toString();
     }
 
     function handleYearChange() {
-        selectMonth.disabled = false;
-        currentYear = parseInt(selectYear.value); // Ubah ke integer
-        currentMonth = parseInt(selectMonth.value) - 1;
+        currentYear = parseInt(selectYear.value, 10);
         renderCalendar();
-        populateMonthDropdown();
-    }
-    
-    function populateMonthDropdown() {
-        selectMonth.innerHTML = "";
-
-        const months = [
-            "January", "February", "March", "April", "May", "June",
-            "July", "August", "September", "October", "November", "December"
-        ];
-
-        for (let i = 0; i < months.length; i++) {
-            const option = document.createElement("option");
-            option.value = i + 1; // Bulan dimulai dari 1
-            option.textContent = months[i];
-            selectMonth.appendChild(option);
-        }
-
-        // Set nilai default dropdown bulan
-        selectMonth.value = (currentMonth + 1).toString();
     }
 
     function handleMonthChange() {
-        currentMonth = parseInt(selectMonth.value) - 1;
+        currentMonth = parseInt(selectMonth.value, 10);
         renderCalendar();
     }
 
@@ -81,42 +91,59 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function renderCalendar() {
         calendarGrid.innerHTML = "";
-        monthYearElement.textContent = new Date(currentYear, currentMonth, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        monthYearElement.textContent = `${MONTHS[currentMonth]} ${currentYear}`;
 
+        syncDropdowns();
         createCalendarHeader();
         createCalendarBody();
     }
 
     function createCalendarHeader() {
-        const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        daysOfWeek.forEach(day => {
-            const dayElement = createDayHeaderElement(day);
-            calendarGrid.appendChild(dayElement);
+        DAYS_OF_WEEK.forEach((name, weekday) => {
+            calendarGrid.appendChild(createDayHeaderElement(name, weekday));
         });
     }
 
-    function createDayHeaderElement(content) {
+    function createDayHeaderElement(name, weekday) {
         const dayElement = document.createElement("div");
         dayElement.classList.add("day-header");
-        dayElement.textContent = content;
-        dayElement.addEventListener("click", () => {
-            selectedDay = (selectedDay === content) ? null : content;
+        dayElement.setAttribute("aria-label", name);
+        dayElement.appendChild(createHeaderLabel(name, "label-full"));
+        dayElement.appendChild(createHeaderLabel(name.charAt(0), "label-short"));
+        dayElement.setAttribute("aria-pressed", String(selectedWeekday === weekday));
+        if (selectedWeekday === weekday) {
+            dayElement.classList.add("active");
+        }
+
+        makeClickable(dayElement, `weekday-${weekday}`, () => {
+            selectedWeekday = (selectedWeekday === weekday) ? null : weekday;
             renderCalendar();
         });
         return dayElement;
     }
 
+    function createHeaderLabel(text, className) {
+        const label = document.createElement("span");
+        label.classList.add(className);
+        label.setAttribute("aria-hidden", "true");
+        label.textContent = text;
+        return label;
+    }
+
     function createCalendarBody() {
         const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
         const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
+        const today = new Date();
+        const isCurrentMonth = currentYear === today.getFullYear() && currentMonth === today.getMonth();
 
         for (let i = 0; i < firstDayOfMonth; i++) {
             calendarGrid.appendChild(createEmptyDayElement());
         }
 
         for (let day = 1; day <= daysInMonth; day++) {
-            const dayElement = createDayBodyElement(day);
-            calendarGrid.appendChild(dayElement);
+            const weekday = (firstDayOfMonth + day - 1) % 7;
+            const isToday = isCurrentMonth && day === today.getDate();
+            calendarGrid.appendChild(createDayBodyElement(day, weekday, isToday));
         }
     }
 
@@ -126,39 +153,59 @@ document.addEventListener("DOMContentLoaded", function () {
         return emptyDayElement;
     }
 
-    function createDayBodyElement(day) {
-        const dayElement = createDayElement(day);
-        addDayElementEventListeners(dayElement);
-        
-        // Penandaan tanggal saat ini
-        const today = new Date();
-        if (currentYear === today.getFullYear() && currentMonth === today.getMonth() && day === today.getDate()) {
-            dayElement.classList.add("today");
-        }
-
-        return dayElement;
-    }
-
-    function createDayElement(content) {
+    function createDayBodyElement(day, weekday, isToday) {
         const dayElement = document.createElement("div");
         dayElement.classList.add("day");
-        dayElement.textContent = content;
+        dayElement.textContent = day;
+        dayElement.setAttribute("aria-label", `${day} ${MONTHS[currentMonth]} ${currentYear}`);
+
+        if (isToday) {
+            dayElement.classList.add("today");
+            dayElement.setAttribute("aria-current", "date");
+        }
+        if (weekday === selectedWeekday) {
+            dayElement.classList.add("selected-day-highlight");
+        }
+
+        const isSelected = isSelectedDate(day);
+        dayElement.setAttribute("aria-pressed", String(isSelected));
+        if (isSelected) {
+            dayElement.classList.add("selected");
+        }
+
+        makeClickable(dayElement, `day-${day}`, () => {
+            selectedDate = isSelectedDate(day)
+                ? null
+                : { year: currentYear, month: currentMonth, day };
+            renderCalendar();
+        });
         return dayElement;
     }
 
-    function addDayElementEventListeners(dayElement) {
-        dayElement.addEventListener("click", () => {
-            const selectedDayElement = document.querySelector(".selected");
+    function isSelectedDate(day) {
+        return selectedDate !== null
+            && selectedDate.year === currentYear
+            && selectedDate.month === currentMonth
+            && selectedDate.day === day;
+    }
 
-            if (selectedDayElement) {
-                selectedDayElement.classList.remove("selected");
+    function makeClickable(element, focusKey, onActivate) {
+        element.setAttribute("role", "button");
+        element.tabIndex = 0;
+        element.dataset.focusKey = focusKey;
+
+        const activate = () => {
+            onActivate();
+            const target = calendarGrid.querySelector(`[data-focus-key="${focusKey}"]`);
+            if (target) target.focus();
+        };
+
+        element.addEventListener("click", activate);
+        element.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                activate();
             }
-
-            if (!dayElement.classList.contains("selected")) {
-                dayElement.classList.add("selected");
-            }
-
-            selectedDay = null;
         });
     }
 

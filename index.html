@@ -10,13 +10,19 @@
 
     <div class="container">
         <div id="calendarControls" class="section">
-            <select id="selectYear"></select>
-            <select id="selectMonth" disabled></select>
+            <select id="selectYear" aria-label="Year"></select>
+            <select id="selectMonth" aria-label="Month"></select>
         </div>
         <div id="calendar">
-            <button id="prevMonthBtn" class="button tertiary">Previous</button>
-            <div id="monthYear" class="title-month"></div>
-            <button id="nextMonthBtn" class="button tertiary">Next</button>
+            <button id="prevMonthBtn" class="button tertiary" aria-label="Previous month">
+                <span class="btn-icon" aria-hidden="true">&lsaquo;</span>
+                <span class="btn-label" aria-hidden="true">Previous</span>
+            </button>
+            <div id="monthYear" class="title-month" aria-live="polite"></div>
+            <button id="nextMonthBtn" class="button tertiary" aria-label="Next month">
+                <span class="btn-label" aria-hidden="true">Next</span>
+                <span class="btn-icon" aria-hidden="true">&rsaquo;</span>
+            </button>
         </div>
     
         <div id="calendarGrid"></div>

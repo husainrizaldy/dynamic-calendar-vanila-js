@@ -1,111 +1,195 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-body {
-    font-family: 'Inter', sans-serif;
-    text-align: center;
+
+:root {
+    --color-primary: #3498db;
+    --color-accent: #e74c3c;
+    --color-today: #aaf;
+    --color-selected: #4caf50;
+    --color-border: #ddd;
+    --color-hover: #f0f0ff;
+
+    --radius: 6px;
+    --gap: clamp(3px, 1vw, 8px);
+    --space: clamp(12px, 4vw, 24px);
+    --font-base: clamp(0.875rem, 2.5vw, 1rem);
+    --font-title: clamp(1.1rem, 4vw, 1.5rem);
+    --font-day: clamp(0.8rem, 3vw, 1.1rem);
+    --font-day-header: clamp(0.7rem, 2.5vw, 0.95rem);
 }
-.container {
-    width: 100%;
-    max-width: 800px; /* Atur lebar maksimum sesuai kebutuhan */
-    margin: 0 auto;
-    padding: 20px;
+
+*,
+*::before,
+*::after {
     box-sizing: border-box;
 }
-#calendar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 2rem;
+
+body {
+    margin: 0;
+    font-family: 'Inter', sans-serif;
+    font-size: var(--font-base);
+    text-align: center;
 }
+
+.container {
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto;
+    padding: var(--space);
+}
+
 .section {
-    margin-bottom: 2rem;
-    text-align: left;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: var(--space);
 }
+
 .section > select {
-    font-size: 16px;
+    flex: 0 1 10rem;
+    min-width: 0;
+    font: inherit;
     padding: 8px;
-    border: 1px solid #ddd;
-    border-radius: 5px;
-    margin-right: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background-color: #fff;
 }
+
+#calendar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: var(--space);
+}
+
 .title-month {
-    font-size: 1.5rem;
+    font-size: var(--font-title);
     font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 #calendarGrid {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 5px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--gap);
 }
 
 .day-header {
+    padding: clamp(4px, 1.5vw, 7px) 0;
+    font-size: var(--font-day-header);
+    font-weight: 600;
+    border: 2px dotted var(--color-today);
+    border-radius: var(--radius);
     cursor: pointer;
-    border-width: 2px!important;
-    border-color: #aaf!important;
-    border-style: dotted;
-    padding: 7px 10px!important;
 }
+
+.day-header.active {
+    background-color: var(--color-today);
+    border-style: solid;
+}
+
+.label-short {
+    display: none;
+}
+
 .day {
-    padding: 10px;
-    text-align: center;
-    border: 1px solid #ddd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    min-width: 0;
+    font-size: var(--font-day);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
     cursor: pointer;
 }
 
 .today {
-    background-color: #aaf;
+    background-color: var(--color-today);
 }
 
 .selected {
-    background-color: #4caf50;
-    color: white;
+    background-color: var(--color-selected);
+    color: #fff;
 }
-/* .selected-day-highlight {
-    background-color: #aaf;
-} */
 
-/* button
-============================================= */
-/* Tombol Dasar */
+.selected-day-highlight {
+    box-shadow: inset 0 0 0 2px var(--color-today);
+}
+
+.day:focus-visible,
+.day-header:focus-visible,
+.button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
 .button {
-    display: inline-block;
-    font-size: 16px;
-    padding: 8px 20px;
-    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 40px;
+    font: inherit;
+    padding: clamp(6px, 1.5vw, 8px) clamp(10px, 3vw, 20px);
     text-decoration: none;
     cursor: pointer;
-    border: 2px solid #3498db;
-    color: #3498db;
-    border-radius: 5px;
-    transition: background-color 0.3s ease;
+    background-color: #fff;
+    border: 2px solid var(--color-primary);
+    color: var(--color-primary);
+    border-radius: var(--radius);
+    transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-    /* Efek Hover */
-.button:hover {
-    background-color: #3498db;
-    color: #ffffff;
-}
-
-    /* Tombol Sekunder */
-.button.secondary {
-    border-color: #2ecc71;
-    color: #2ecc71;
-}
-
-    /* Efek Hover Tombol Sekunder */
-.button.secondary:hover {
-    background-color: #2ecc71;
-    color: #ffffff;
-}
-
-    /* Tombol Tersier */
 .button.tertiary {
-    border-color: #e74c3c;
-    color: #e74c3c;
+    border-color: var(--color-accent);
+    color: var(--color-accent);
 }
 
-    /* Efek Hover Tombol Tersier */
-.button.tertiary:hover {
-    background-color: #e74c3c;
-    color: #ffffff;
+.btn-icon {
+    display: none;
+    font-size: 1.5em;
+    line-height: 1;
+}
+
+@media (hover: hover) {
+    .button:hover {
+        background-color: var(--color-primary);
+        color: #fff;
+    }
+
+    .button.tertiary:hover {
+        background-color: var(--color-accent);
+        color: #fff;
+    }
+
+    .day:not(.today):not(.selected):hover {
+        background-color: var(--color-hover);
+    }
+}
+
+@media (max-width: 480px) {
+    .btn-label {
+        display: none;
+    }
+
+    .btn-icon {
+        display: inline;
+    }
+
+    .button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 10px;
+    }
+}
+
+@media (max-width: 400px) {
+    .label-full {
+        display: none;
+    }
+
+    .label-short {
+        display: inline;
+    }
 }

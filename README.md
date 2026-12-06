@@ -9,6 +9,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Navigation** with Previous / Next buttons or the Year and Month dropdowns. Buttons and dropdowns always stay in sync, and the year list grows automatically when you navigate past its initial ±10 year range.
 - **Today button** jumps back to the current month from anywhere.
 - **Date selection**: click a date to select it, click again to deselect. The selection is kept when you navigate away and come back.
+- **Agenda**: add events (title and optional time) to the selected date in a dialog, see them listed under the grid, and delete them. Dates with events show a dot. Events are saved in `localStorage`, so they survive a page reload (see [Agenda and Storage](#agenda-and-storage)).
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
@@ -53,6 +54,32 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
         </button>
     </div>
     <div class="calendar-grid" data-calendar-grid></div>
+
+    <section class="agenda">
+        <div class="agenda-header">
+            <h2 class="agenda-title" data-calendar-agenda-title></h2>
+            <button type="button" class="btn btn-sm" data-calendar-add>Add event</button>
+        </div>
+        <ul class="agenda-list" data-calendar-agenda-list></ul>
+    </section>
+
+    <dialog class="dialog" data-calendar-dialog>
+        <form method="dialog" class="dialog-form" data-calendar-form>
+            <h2 class="dialog-title" data-calendar-dialog-title></h2>
+            <label class="form-label">
+                Title
+                <input class="form-control" name="title" required maxlength="80" pattern=".*\S.*" autocomplete="off">
+            </label>
+            <label class="form-label">
+                Time
+                <input class="form-control" type="time" name="time">
+            </label>
+            <div class="dialog-actions">
+                <button type="submit" class="btn btn-outline-danger" value="cancel" formnovalidate>Cancel</button>
+                <button type="submit" class="btn" value="save">Save</button>
+            </div>
+        </form>
+    </dialog>
 </div>
 
 <script src="index.js"></script>
@@ -60,13 +87,19 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 
 | Attribute | Element |
 |---|---|
-| `data-calendar` | Root of one calendar instance |
+| `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage |
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
 | `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
 | `data-calendar-today` | Button that jumps to the current month |
 | `data-calendar-title` | Element showing the current month and year |
 | `data-calendar-grid` | Container the weekday and date cells are rendered into |
+| `data-calendar-agenda-title` | Heading showing the selected date |
+| `data-calendar-agenda-list` | `<ul>` the selected date's events are rendered into |
+| `data-calendar-add` | Button that opens the new event dialog |
+| `data-calendar-dialog` | `<dialog>` for adding an event |
+| `data-calendar-dialog-title` | Heading inside the dialog |
+| `data-calendar-form` | `<form method="dialog">` inside the dialog |
 
 ## CSS Architecture
 
@@ -75,8 +108,8 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 1. **Tokens**: colors, spacing, radius, and fluid font sizes as custom properties on `:root`. Sizes use `clamp()` so they scale with the viewport without extra breakpoints.
 2. **Base**: box-sizing reset and `body` defaults.
 3. **Layout**: `.container`.
-4. **Components**: `.btn`, `.form-select`, and the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`).
-5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, always combined with a component class, e.g. `.calendar-day.is-today`.
+4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`).
+5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, `.has-events`, always combined with a component class, e.g. `.calendar-day.is-today`.
 6. **Utilities**: single-purpose classes (`.d-flex`, `.flex-wrap`, `.gap-2`, `.mb-fluid`, `.d-none`, `.d-sm-*`, `.d-md-*`), marked `!important` so they always win over component styles.
 
 Components expose their changeable values as local custom properties. A variant only overrides those values instead of repeating whole rules:
@@ -108,12 +141,13 @@ Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch
 
 ## JS Architecture
 
-`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has four parts:
+`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has five parts:
 
-1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
-3. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
-4. **`Calendar` class**: one instance per `[data-calendar]` element.
+1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`, `STORAGE_KEY`.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `formatDateLabel`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
+3. **Event helpers**: `createId`, `compareEvents`, `loadEvents`, `saveEvents`.
+4. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
+5. **`Calendar` class**: one instance per `[data-calendar]` element.
 
 Inside `Calendar`, data flows in one direction:
 
@@ -121,8 +155,8 @@ Inside `Calendar`, data flows in one direction:
 user event ──► setState(patch) ──► render() ──► DOM
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectedDate`, `focusedDate`, `highlightedWeekday`.
-- Event handlers never touch the DOM directly; they only call `setState`, which re-renders.
+- All state lives in `this.state`: `year`, `month`, `selectedDate`, `focusedDate`, `highlightedWeekday`, `events`.
+- Event handlers don't change the DOM themselves; they call `setState`, which re-renders. The only exceptions are moving focus and opening the dialog.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render, and focus is restored to the clicked date.
 - Each of the 42 date cells is built with `new Date(year, month, index - firstWeekday + 1)`. `Date` rolls day numbers below 1 or past the month's end over into the adjacent month, so no extra math is needed for the leading and trailing days.
@@ -142,13 +176,39 @@ The date grid uses a **roving tabindex**: only one date has `tabindex="0"`, all 
 
 Moving past the edge of the month switches the view to that month. When the target month is shorter, the day is clamped (31 March + Page Up → 29 February in a leap year).
 
+## Agenda and Storage
+
+Events are stored per date in one object, saved as JSON in `localStorage` under `calendar-events` (or `calendar-events:<name>` for `data-calendar="<name>"`):
+
+```json
+{
+    "2026-12-07": [
+        { "id": "mf2k9x3a1b2c", "title": "Standup", "time": "09:00" },
+        { "id": "mf2kb7q8d4e5", "title": "Code review", "time": "" }
+    ]
+}
+```
+
+- Events of one date are sorted by time; events without a time are shown first as "All day".
+- Adding or deleting builds a new `events` object instead of changing the old one, then `updateEvents()` saves it and calls `setState`.
+- A date with no events left is removed from the object, so storage only holds dates that have events.
+- Broken or missing storage data falls back to an empty object.
+
+The dialog is a native `<dialog>` with `<form method="dialog">`:
+
+- `showModal()` traps focus, closes on Escape, and returns focus to the button that opened it.
+- Both buttons are submit buttons. `event.submitter.value` tells Save from Cancel, and Cancel uses `formnovalidate` so it closes even with an empty title.
+- Validation is plain HTML: `required`, `maxlength="80"`, and `pattern=".*\S.*"` to reject a title made only of spaces. `:user-invalid` marks the field red only after the user has interacted with it.
+- Values are read with `FormData`, and the form is reset on the dialog's `close` event.
+
 ## Accessibility
 
 - Every interactive cell is a native `<button>`, so Enter and Space work without extra code.
+- Dates with events add the count to their label, e.g. "7 December 2026, 2 events".
 - Selected cells use `aria-pressed`, today's date uses `aria-current="date"`, and the month title is an `aria-live` region.
 - Weekday headers keep the full name in `aria-label`, so screen readers say "Mon" even when only "M" is shown.
 - Visible focus outlines via `:focus-visible`, and touch targets of at least 44px for the navigation buttons on small screens.
 
 ## Browser Support
 
-Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, and JavaScript ES2020 features such as `??` and class syntax.
+Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, the `<dialog>` element, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.

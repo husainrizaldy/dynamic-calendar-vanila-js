@@ -72,6 +72,18 @@ body {
     outline-offset: 2px;
 }
 
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn-sm {
+    --btn-padding-y: 4px;
+    --btn-padding-x: 10px;
+    --btn-min-height: 32px;
+    font-size: 0.875em;
+}
+
 .btn-outline-danger {
     --btn-color: var(--color-danger);
     --btn-hover-bg: var(--color-danger);
@@ -91,14 +103,32 @@ body {
     }
 }
 
-.form-select {
-    flex: 0 1 10rem;
+.form-select,
+.form-control {
     min-width: 0;
     padding: 8px;
     font: inherit;
     background-color: var(--color-white);
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
+}
+
+.form-select {
+    flex: 0 1 10rem;
+}
+
+.form-control {
+    width: 100%;
+}
+
+.form-control:user-invalid {
+    border-color: var(--color-danger);
+}
+
+.form-label {
+    display: grid;
+    gap: 4px;
+    font-weight: 500;
 }
 
 .calendar-header {
@@ -165,6 +195,22 @@ body {
     color: var(--color-muted);
 }
 
+.calendar-day.has-events {
+    position: relative;
+}
+
+.calendar-day.has-events::after {
+    content: "";
+    position: absolute;
+    bottom: 12%;
+    left: 50%;
+    width: clamp(4px, 1vw, 6px);
+    aspect-ratio: 1;
+    background-color: currentColor;
+    border-radius: 50%;
+    transform: translateX(-50%);
+}
+
 .calendar-day.is-today {
     background-color: var(--color-today);
 }
@@ -178,8 +224,87 @@ body {
     box-shadow: inset 0 0 0 2px var(--color-today);
 }
 
+.agenda {
+    margin-top: var(--space);
+    text-align: left;
+}
+
+.agenda-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.agenda-title {
+    margin: 0;
+    font-size: 1.1em;
+    font-weight: 600;
+}
+
+.agenda-list {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.agenda-item {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+}
+
+.agenda-time,
+.agenda-empty {
+    color: var(--color-muted);
+}
+
+.agenda-time {
+    font-variant-numeric: tabular-nums;
+}
+
+.agenda-text {
+    overflow-wrap: anywhere;
+}
+
+.dialog {
+    width: min(100% - 2 * var(--space), 400px);
+    padding: var(--space);
+    border: none;
+    border-radius: var(--radius);
+    text-align: left;
+}
+
+.dialog::backdrop {
+    background-color: rgb(0 0 0 / 0.4);
+}
+
+.dialog-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.dialog-title {
+    margin: 0;
+    font-size: 1.1em;
+    font-weight: 600;
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
 @media (hover: hover) {
-    .btn:hover {
+    .btn:not(:disabled):hover {
         color: var(--btn-hover-color);
         background-color: var(--btn-hover-bg);
     }

@@ -27,6 +27,32 @@
         </div>
     
         <div class="calendar-grid" data-calendar-grid></div>
+
+        <section class="agenda">
+            <div class="agenda-header">
+                <h2 class="agenda-title" data-calendar-agenda-title></h2>
+                <button type="button" data-calendar-add class="btn btn-sm">Add event</button>
+            </div>
+            <ul class="agenda-list" data-calendar-agenda-list></ul>
+        </section>
+
+        <dialog class="dialog" data-calendar-dialog>
+            <form method="dialog" class="dialog-form" data-calendar-form>
+                <h2 class="dialog-title" data-calendar-dialog-title></h2>
+                <label class="form-label">
+                    Title
+                    <input class="form-control" name="title" required maxlength="80" pattern=".*\S.*" autocomplete="off">
+                </label>
+                <label class="form-label">
+                    Time
+                    <input class="form-control" type="time" name="time">
+                </label>
+                <div class="dialog-actions">
+                    <button type="submit" class="btn btn-outline-danger" value="cancel" formnovalidate>Cancel</button>
+                    <button type="submit" class="btn" value="save">Save</button>
+                </div>
+            </form>
+        </dialog>
     </div>
 
     <script src="index.js"></script>

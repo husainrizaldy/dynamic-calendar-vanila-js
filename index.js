@@ -6,6 +6,7 @@ const MONTHS = [
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
+const STORAGE_KEY = "calendar-events";
 
 function getDaysInMonth(year, month) {
     return new Date(year, month + 1, 0).getDate();
@@ -44,6 +45,11 @@ function getTodayKey() {
     return dateToKey(new Date());
 }
 
+function formatDateLabel(key) {
+    const { year, month, day } = parseDateKey(key);
+    return `${day} ${MONTHS[month]} ${year}`;
+}
+
 function isKeyInMonth(key, year, month) {
     const parsed = parseDateKey(key);
     return parsed.year === year && parsed.month === month;
@@ -77,6 +83,27 @@ function getKeyboardTarget(key, pressedKey, shiftKey) {
     }
 }
 
+function createId() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function compareEvents(a, b) {
+    return a.time.localeCompare(b.time) || a.title.localeCompare(b.title);
+}
+
+function loadEvents(storageKey) {
+    try {
+        const data = JSON.parse(localStorage.getItem(storageKey));
+        return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveEvents(storageKey, events) {
+    localStorage.setItem(storageKey, JSON.stringify(events));
+}
+
 function createElement(tag, { classes = [], text, attrs = {} } = {}) {
     const element = document.createElement(tag);
     element.classList.add(...classes);
@@ -96,6 +123,13 @@ class Calendar {
         this.todayButton = root.querySelector("[data-calendar-today]");
         this.title = root.querySelector("[data-calendar-title]");
         this.grid = root.querySelector("[data-calendar-grid]");
+        this.agendaTitle = root.querySelector("[data-calendar-agenda-title]");
+        this.agendaList = root.querySelector("[data-calendar-agenda-list]");
+        this.addButton = root.querySelector("[data-calendar-add]");
+        this.dialog = root.querySelector("[data-calendar-dialog]");
+        this.dialogTitle = root.querySelector("[data-calendar-dialog-title]");
+        this.form = root.querySelector("[data-calendar-form]");
+        this.storageKey = root.dataset.calendar ? `${STORAGE_KEY}:${root.dataset.calendar}` : STORAGE_KEY;
 
         const today = new Date();
         this.state = {
@@ -103,7 +137,8 @@ class Calendar {
             month: today.getMonth(),
             selectedDate: null,
             focusedDate: null,
-            highlightedWeekday: null
+            highlightedWeekday: null,
+            events: loadEvents(this.storageKey)
         };
 
         this.populateYearSelect();
@@ -168,6 +203,51 @@ class Calendar {
         this.todayButton.addEventListener("click", () => this.goToToday());
         this.grid.addEventListener("click", event => this.handleGridClick(event));
         this.grid.addEventListener("keydown", event => this.handleGridKeydown(event));
+        this.addButton.addEventListener("click", () => this.openDialog());
+        this.form.addEventListener("submit", event => this.handleFormSubmit(event));
+        this.dialog.addEventListener("close", () => this.form.reset());
+        this.agendaList.addEventListener("click", event => this.handleAgendaClick(event));
+    }
+
+    openDialog() {
+        this.dialogTitle.textContent = `New event · ${formatDateLabel(this.state.selectedDate)}`;
+        this.dialog.showModal();
+    }
+
+    handleFormSubmit(event) {
+        if (event.submitter?.value !== "save") {
+            return;
+        }
+        const data = new FormData(this.form);
+        this.addEvent(this.state.selectedDate, {
+            title: data.get("title").trim(),
+            time: data.get("time")
+        });
+    }
+
+    handleAgendaClick(event) {
+        const deleteButton = event.target.closest("[data-event-id]");
+        if (deleteButton) {
+            this.deleteEvent(this.state.selectedDate, deleteButton.dataset.eventId);
+            this.addButton.focus();
+        }
+    }
+
+    addEvent(date, { title, time }) {
+        const { events } = this.state;
+        const dayEvents = [...(events[date] ?? []), { id: createId(), title, time }].sort(compareEvents);
+        this.updateEvents({ ...events, [date]: dayEvents });
+    }
+
+    deleteEvent(date, id) {
+        const { [date]: dayEvents = [], ...otherEvents } = this.state.events;
+        const remaining = dayEvents.filter(event => event.id !== id);
+        this.updateEvents(remaining.length ? { ...otherEvents, [date]: remaining } : otherEvents);
+    }
+
+    updateEvents(events) {
+        saveEvents(this.storageKey, events);
+        this.setState({ events });
     }
 
     changeMonth(delta) {
@@ -244,6 +324,40 @@ class Calendar {
 
         this.renderWeekdays();
         this.renderDays();
+        this.renderAgenda();
+    }
+
+    renderAgenda() {
+        const { selectedDate, events } = this.state;
+        this.addButton.disabled = !selectedDate;
+
+        if (!selectedDate) {
+            this.agendaTitle.textContent = "Select a date to see its events";
+            this.agendaList.replaceChildren();
+            return;
+        }
+
+        const dayEvents = events[selectedDate] ?? [];
+        this.agendaTitle.textContent = formatDateLabel(selectedDate);
+        this.agendaList.replaceChildren(
+            ...(dayEvents.length
+                ? dayEvents.map(event => this.createEventItem(event))
+                : [createElement("li", { classes: ["agenda-empty"], text: "No events" })])
+        );
+    }
+
+    createEventItem({ id, title, time }) {
+        const item = createElement("li", { classes: ["agenda-item"] });
+        item.append(
+            createElement("span", { classes: ["agenda-time"], text: time || "All day" }),
+            createElement("span", { classes: ["agenda-text"], text: title }),
+            createElement("button", {
+                classes: ["btn", "btn-sm", "btn-outline-danger"],
+                text: "Delete",
+                attrs: { type: "button", "data-event-id": id, "aria-label": `Delete ${title}` }
+            })
+        );
+        return item;
     }
 
     renderWeekdays() {
@@ -269,27 +383,27 @@ class Calendar {
     }
 
     createDayCell(cellDate, todayKey, tabbableDate) {
-        const { month: viewMonth, selectedDate, highlightedWeekday } = this.state;
-        const year = cellDate.getFullYear();
-        const month = cellDate.getMonth();
-        const day = cellDate.getDate();
+        const { month: viewMonth, selectedDate, highlightedWeekday, events } = this.state;
         const date = dateToKey(cellDate);
         const isToday = date === todayKey;
         const isSelected = date === selectedDate;
+        const eventCount = events[date]?.length ?? 0;
+        const eventLabel = eventCount ? `, ${eventCount} ${eventCount === 1 ? "event" : "events"}` : "";
 
         const cell = createElement("button", {
             classes: ["calendar-day"],
-            text: day,
+            text: cellDate.getDate(),
             attrs: {
                 type: "button",
                 tabindex: date === tabbableDate ? "0" : "-1",
                 "data-date": date,
-                "aria-label": `${day} ${MONTHS[month]} ${year}`,
+                "aria-label": formatDateLabel(date) + eventLabel,
                 "aria-pressed": String(isSelected)
             }
         });
         cell.classList.toggle("is-today", isToday);
-        cell.classList.toggle("is-outside", month !== viewMonth);
+        cell.classList.toggle("is-outside", cellDate.getMonth() !== viewMonth);
+        cell.classList.toggle("has-events", eventCount > 0);
         cell.classList.toggle("is-highlighted", cellDate.getDay() === highlightedWeekday);
         cell.classList.toggle("active", isSelected);
         if (isToday) {

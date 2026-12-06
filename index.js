@@ -106,10 +106,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function createDayHeaderElement(name, weekday) {
         const dayElement = document.createElement("div");
-        dayElement.classList.add("day-header");
+        dayElement.classList.add("calendar-weekday");
         dayElement.setAttribute("aria-label", name);
-        dayElement.appendChild(createHeaderLabel(name, "label-full"));
-        dayElement.appendChild(createHeaderLabel(name.charAt(0), "label-short"));
+        dayElement.appendChild(createHeaderLabel(name, ["d-none", "d-sm-inline"]));
+        dayElement.appendChild(createHeaderLabel(name.charAt(0), ["d-sm-none"]));
         dayElement.setAttribute("aria-pressed", String(selectedWeekday === weekday));
         if (selectedWeekday === weekday) {
             dayElement.classList.add("active");
@@ -122,9 +122,9 @@ document.addEventListener("DOMContentLoaded", function () {
         return dayElement;
     }
 
-    function createHeaderLabel(text, className) {
+    function createHeaderLabel(text, classNames) {
         const label = document.createElement("span");
-        label.classList.add(className);
+        label.classList.add(...classNames);
         label.setAttribute("aria-hidden", "true");
         label.textContent = text;
         return label;
@@ -149,28 +149,28 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function createEmptyDayElement() {
         const emptyDayElement = document.createElement("div");
-        emptyDayElement.classList.add("empty-day");
+        emptyDayElement.classList.add("calendar-day-empty");
         return emptyDayElement;
     }
 
     function createDayBodyElement(day, weekday, isToday) {
         const dayElement = document.createElement("div");
-        dayElement.classList.add("day");
+        dayElement.classList.add("calendar-day");
         dayElement.textContent = day;
         dayElement.setAttribute("aria-label", `${day} ${MONTHS[currentMonth]} ${currentYear}`);
 
         if (isToday) {
-            dayElement.classList.add("today");
+            dayElement.classList.add("is-today");
             dayElement.setAttribute("aria-current", "date");
         }
         if (weekday === selectedWeekday) {
-            dayElement.classList.add("selected-day-highlight");
+            dayElement.classList.add("is-highlighted");
         }
 
         const isSelected = isSelectedDate(day);
         dayElement.setAttribute("aria-pressed", String(isSelected));
         if (isSelected) {
-            dayElement.classList.add("selected");
+            dayElement.classList.add("active");
         }
 
         makeClickable(dayElement, `day-${day}`, () => {

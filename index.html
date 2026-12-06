@@ -9,23 +9,23 @@
 <body>
 
     <div class="container">
-        <div id="calendarControls" class="section">
-            <select id="selectYear" aria-label="Year"></select>
-            <select id="selectMonth" aria-label="Month"></select>
+        <div class="d-flex flex-wrap gap-2 mb-fluid">
+            <select id="selectYear" class="form-select" aria-label="Year"></select>
+            <select id="selectMonth" class="form-select" aria-label="Month"></select>
         </div>
-        <div id="calendar">
-            <button id="prevMonthBtn" class="button tertiary" aria-label="Previous month">
-                <span class="btn-icon" aria-hidden="true">&lsaquo;</span>
-                <span class="btn-label" aria-hidden="true">Previous</span>
+        <div class="calendar-header mb-fluid">
+            <button id="prevMonthBtn" class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month">
+                <span class="btn-icon d-md-none" aria-hidden="true">&lsaquo;</span>
+                <span class="d-none d-md-inline" aria-hidden="true">Previous</span>
             </button>
-            <div id="monthYear" class="title-month" aria-live="polite"></div>
-            <button id="nextMonthBtn" class="button tertiary" aria-label="Next month">
-                <span class="btn-label" aria-hidden="true">Next</span>
-                <span class="btn-icon" aria-hidden="true">&rsaquo;</span>
+            <div id="monthYear" class="calendar-title" aria-live="polite"></div>
+            <button id="nextMonthBtn" class="btn btn-outline-danger btn-square-md-down" aria-label="Next month">
+                <span class="d-none d-md-inline" aria-hidden="true">Next</span>
+                <span class="btn-icon d-md-none" aria-hidden="true">&rsaquo;</span>
             </button>
         </div>
     
-        <div id="calendarGrid"></div>
+        <div id="calendarGrid" class="calendar-grid"></div>
     </div>
 
     <script src="index.js"></script>

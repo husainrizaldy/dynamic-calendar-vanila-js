@@ -2,11 +2,12 @@
 
 :root {
     --color-primary: #3498db;
-    --color-accent: #e74c3c;
+    --color-danger: #e74c3c;
     --color-today: #aaf;
     --color-selected: #4caf50;
     --color-border: #ddd;
     --color-hover: #f0f0ff;
+    --color-white: #fff;
 
     --radius: 6px;
     --gap: clamp(3px, 1vw, 8px);
@@ -14,7 +15,7 @@
     --font-base: clamp(0.875rem, 2.5vw, 1rem);
     --font-title: clamp(1.1rem, 4vw, 1.5rem);
     --font-day: clamp(0.8rem, 3vw, 1.1rem);
-    --font-day-header: clamp(0.7rem, 2.5vw, 0.95rem);
+    --font-weekday: clamp(0.7rem, 2.5vw, 0.95rem);
 }
 
 *,
@@ -37,62 +38,111 @@ body {
     padding: var(--space);
 }
 
-.section {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: var(--space);
+.btn {
+    --btn-color: var(--color-primary);
+    --btn-bg: var(--color-white);
+    --btn-hover-color: var(--color-white);
+    --btn-hover-bg: var(--color-primary);
+    --btn-padding-y: clamp(6px, 1.5vw, 8px);
+    --btn-padding-x: clamp(10px, 3vw, 20px);
+    --btn-min-width: auto;
+    --btn-min-height: 40px;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-width: var(--btn-min-width);
+    min-height: var(--btn-min-height);
+    padding: var(--btn-padding-y) var(--btn-padding-x);
+    font: inherit;
+    text-decoration: none;
+    color: var(--btn-color);
+    background-color: var(--btn-bg);
+    border: 2px solid var(--btn-color);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-.section > select {
+.btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.btn-outline-danger {
+    --btn-color: var(--color-danger);
+    --btn-hover-bg: var(--color-danger);
+}
+
+.btn-icon {
+    font-size: 1.5em;
+    line-height: 1;
+}
+
+@media (max-width: 480.98px) {
+    .btn-square-md-down {
+        --btn-padding-y: 0;
+        --btn-padding-x: 10px;
+        --btn-min-width: 44px;
+        --btn-min-height: 44px;
+    }
+}
+
+.form-select {
     flex: 0 1 10rem;
     min-width: 0;
-    font: inherit;
     padding: 8px;
+    font: inherit;
+    background-color: var(--color-white);
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
-    background-color: #fff;
 }
 
-#calendar {
+.calendar-header {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.5rem;
-    margin-bottom: var(--space);
 }
 
-.title-month {
+.calendar-title {
     font-size: var(--font-title);
     font-weight: 600;
     overflow-wrap: anywhere;
 }
 
-#calendarGrid {
+.calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: var(--gap);
 }
 
-.day-header {
-    padding: clamp(4px, 1.5vw, 7px) 0;
-    font-size: var(--font-day-header);
-    font-weight: 600;
-    border: 2px dotted var(--color-today);
+.calendar-weekday,
+.calendar-day {
     border-radius: var(--radius);
     cursor: pointer;
 }
 
-.day-header.active {
+.calendar-weekday:focus-visible,
+.calendar-day:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.calendar-weekday {
+    padding: clamp(4px, 1.5vw, 7px) 0;
+    font-size: var(--font-weekday);
+    font-weight: 600;
+    border: 2px dotted var(--color-today);
+}
+
+.calendar-weekday.active {
     background-color: var(--color-today);
     border-style: solid;
 }
 
-.label-short {
-    display: none;
-}
-
-.day {
+.calendar-day {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -100,96 +150,68 @@ body {
     min-width: 0;
     font-size: var(--font-day);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius);
-    cursor: pointer;
 }
 
-.today {
+.calendar-day.is-today {
     background-color: var(--color-today);
 }
 
-.selected {
+.calendar-day.active {
+    color: var(--color-white);
     background-color: var(--color-selected);
-    color: #fff;
 }
 
-.selected-day-highlight {
+.calendar-day.is-highlighted {
     box-shadow: inset 0 0 0 2px var(--color-today);
 }
 
-.day:focus-visible,
-.day-header:focus-visible,
-.button:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: 2px;
-}
-
-.button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    min-height: 40px;
-    font: inherit;
-    padding: clamp(6px, 1.5vw, 8px) clamp(10px, 3vw, 20px);
-    text-decoration: none;
-    cursor: pointer;
-    background-color: #fff;
-    border: 2px solid var(--color-primary);
-    color: var(--color-primary);
-    border-radius: var(--radius);
-    transition: background-color 0.3s ease, color 0.3s ease;
-}
-
-.button.tertiary {
-    border-color: var(--color-accent);
-    color: var(--color-accent);
-}
-
-.btn-icon {
-    display: none;
-    font-size: 1.5em;
-    line-height: 1;
-}
-
 @media (hover: hover) {
-    .button:hover {
-        background-color: var(--color-primary);
-        color: #fff;
+    .btn:hover {
+        color: var(--btn-hover-color);
+        background-color: var(--btn-hover-bg);
     }
 
-    .button.tertiary:hover {
-        background-color: var(--color-accent);
-        color: #fff;
-    }
-
-    .day:not(.today):not(.selected):hover {
+    .calendar-day:not(.is-today):not(.active):hover {
         background-color: var(--color-hover);
     }
 }
 
-@media (max-width: 480px) {
-    .btn-label {
-        display: none;
+.d-flex {
+    display: flex !important;
+}
+
+.flex-wrap {
+    flex-wrap: wrap !important;
+}
+
+.gap-2 {
+    gap: 0.5rem !important;
+}
+
+.mb-fluid {
+    margin-bottom: var(--space) !important;
+}
+
+.d-none {
+    display: none !important;
+}
+
+@media (min-width: 401px) {
+    .d-sm-none {
+        display: none !important;
     }
 
-    .btn-icon {
-        display: inline;
-    }
-
-    .button {
-        min-width: 44px;
-        min-height: 44px;
-        padding: 0 10px;
+    .d-sm-inline {
+        display: inline !important;
     }
 }
 
-@media (max-width: 400px) {
-    .label-full {
-        display: none;
+@media (min-width: 481px) {
+    .d-md-none {
+        display: none !important;
     }
 
-    .label-short {
-        display: inline;
+    .d-md-inline {
+        display: inline !important;
     }
 }

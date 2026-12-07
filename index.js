@@ -1,9 +1,64 @@
 // code by uce
-const MONTHS = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MESSAGES = {
+    "en-US": {
+        year: "Year",
+        month: "Month",
+        today: "Today",
+        weekStart: "First day of the week",
+        startsOn: "Starts {day}",
+        mode: "Selection mode",
+        single: "Single date",
+        range: "Date range",
+        language: "Language",
+        previous: "Previous",
+        next: "Next",
+        previousMonth: "Previous month",
+        nextMonth: "Next month",
+        addEvent: "Add event",
+        newEvent: "New event · {date}",
+        eventTitle: "Title",
+        eventTime: "Time",
+        cancel: "Cancel",
+        save: "Save",
+        delete: "Delete",
+        deleteEvent: "Delete {title}",
+        allDay: "All day",
+        noEvents: "No events",
+        selectDate: "Select a date to see its events",
+        selectRangeStart: "Select the first date of the range",
+        selectRangeEnd: "From {date}, select the last date",
+        eventCount: { one: "{count} event", other: "{count} events" }
+    },
+    "id-ID": {
+        year: "Tahun",
+        month: "Bulan",
+        today: "Hari ini",
+        weekStart: "Hari pertama dalam minggu",
+        startsOn: "Mulai {day}",
+        mode: "Mode pilihan",
+        single: "Satu tanggal",
+        range: "Rentang tanggal",
+        language: "Bahasa",
+        previous: "Sebelumnya",
+        next: "Berikutnya",
+        previousMonth: "Bulan sebelumnya",
+        nextMonth: "Bulan berikutnya",
+        addEvent: "Tambah acara",
+        newEvent: "Acara baru · {date}",
+        eventTitle: "Judul",
+        eventTime: "Jam",
+        cancel: "Batal",
+        save: "Simpan",
+        delete: "Hapus",
+        deleteEvent: "Hapus {title}",
+        allDay: "Sepanjang hari",
+        noEvents: "Tidak ada acara",
+        selectDate: "Pilih tanggal untuk melihat acaranya",
+        selectRangeStart: "Pilih tanggal awal rentang",
+        selectRangeEnd: "Dari {date}, pilih tanggal akhir",
+        eventCount: { other: "{count} acara" }
+    }
+};
 const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
 const EVENTS_KEY = "calendar-events";
@@ -71,14 +126,57 @@ function getTodayKey() {
     return dateToKey(new Date());
 }
 
-function formatDateLabel(key) {
-    const { year, month, day } = parseDateKey(key);
-    return `${day} ${MONTHS[month]} ${year}`;
+function isSupportedLocale(code) {
+    return typeof code === "string" && Object.hasOwn(MESSAGES, code);
 }
 
-function formatShortDate(key) {
-    const { month, day } = parseDateKey(key);
-    return `${day} ${MONTHS[month].slice(0, 3)}`;
+function getDefaultLocale() {
+    const supported = Object.keys(MESSAGES);
+    const languages = navigator.languages ?? [navigator.language];
+    const match = languages
+        .map(language => supported.find(code => code.split("-")[0] === language.split("-")[0]))
+        .find(Boolean);
+    return match ?? supported[0];
+}
+
+function formatMessage(template, params = {}) {
+    return template.replace(/\{(\w+)\}/g, (placeholder, name) => params[name] ?? placeholder);
+}
+
+function createLocale(code) {
+    const format = options => new Intl.DateTimeFormat(code, options);
+    const monthName = format({ month: "long" });
+    const weekdayLong = format({ weekday: "long" });
+    const weekdayShort = format({ weekday: "short" });
+    const weekdayNarrow = format({ weekday: "narrow" });
+    const title = format({ month: "long", year: "numeric" });
+    const fullDate = format({ day: "numeric", month: "long", year: "numeric" });
+    const shortDate = format({ day: "numeric", month: "short" });
+    const time = format({ hour: "numeric", minute: "2-digit" });
+    const plural = new Intl.PluralRules(code);
+
+    return {
+        code,
+        messages: MESSAGES[code],
+        months: Array.from({ length: 12 }, (_, month) => monthName.format(new Date(2000, month, 1))),
+        weekdays: Array.from({ length: 7 }, (_, weekday) => {
+            const sample = new Date(2000, 0, 2 + weekday);
+            return {
+                long: weekdayLong.format(sample),
+                short: weekdayShort.format(sample),
+                narrow: weekdayNarrow.format(sample)
+            };
+        }),
+        formatTitle: (year, month) => title.format(new Date(year, month, 1)),
+        formatDate: key => fullDate.format(keyToDate(key)),
+        formatShortDate: key => shortDate.format(keyToDate(key)),
+        formatRange: (start, end) => fullDate.formatRange(keyToDate(start), keyToDate(end)),
+        formatTime: value => {
+            const [hours, minutes] = value.split(":").map(Number);
+            return time.format(new Date(2000, 0, 1, hours, minutes));
+        },
+        pluralCategory: count => plural.select(count)
+    };
 }
 
 function orderKeys(a, b) {
@@ -159,6 +257,7 @@ function createElement(tag, { classes = [], text, attrs = {} } = {}) {
 
 class Calendar {
     constructor(root) {
+        this.root = root;
         this.yearSelect = root.querySelector("[data-calendar-year]");
         this.monthSelect = root.querySelector("[data-calendar-month]");
         this.prevButton = root.querySelector("[data-calendar-prev]");
@@ -174,13 +273,14 @@ class Calendar {
         this.form = root.querySelector("[data-calendar-form]");
         this.weekStartSelect = root.querySelector("[data-calendar-week-start]");
         this.modeSelect = root.querySelector("[data-calendar-mode]");
+        this.localeSelect = root.querySelector("[data-calendar-locale]");
 
         const name = root.dataset.calendar;
         this.eventsKey = name ? `${EVENTS_KEY}:${name}` : EVENTS_KEY;
         this.settingsKey = name ? `${SETTINGS_KEY}:${name}` : SETTINGS_KEY;
         this.paramPrefix = name ? `${name}-` : "";
 
-        const { weekStart } = loadObject(this.settingsKey);
+        const { weekStart, locale } = loadObject(this.settingsKey);
         const today = new Date();
         this.state = {
             year: today.getFullYear(),
@@ -193,6 +293,7 @@ class Calendar {
             focusedDate: null,
             highlightedWeekday: null,
             weekStart: isValidWeekday(weekStart) ? weekStart : 0,
+            locale: isSupportedLocale(locale) ? locale : getDefaultLocale(),
             events: loadObject(this.eventsKey),
             ...this.readUrlState()
         };
@@ -286,23 +387,32 @@ class Calendar {
     }
 
     populateMonthSelect() {
-        MONTHS.forEach((name, index) => {
-            this.monthSelect.append(createElement("option", { text: name, attrs: { value: index } }));
-        });
+        for (let month = 0; month < 12; month++) {
+            this.monthSelect.append(createElement("option", { attrs: { value: month } }));
+        }
     }
 
     createWeekdayCells() {
-        return WEEKDAYS.map((name, weekday) => {
+        return Array.from({ length: 7 }, (_, weekday) => {
             const cell = createElement("button", {
                 classes: ["calendar-weekday"],
-                attrs: { type: "button", "aria-label": name, "data-weekday": weekday }
+                attrs: { type: "button", "data-weekday": weekday }
             });
             cell.append(
-                createElement("span", { classes: ["d-none", "d-sm-inline"], text: name, attrs: { "aria-hidden": "true" } }),
-                createElement("span", { classes: ["d-sm-none"], text: name.charAt(0), attrs: { "aria-hidden": "true" } })
+                createElement("span", { classes: ["d-none", "d-sm-inline"], attrs: { "aria-hidden": "true" } }),
+                createElement("span", { classes: ["d-sm-none"], attrs: { "aria-hidden": "true" } })
             );
             return cell;
         });
+    }
+
+    t(key, params) {
+        return formatMessage(this.locale.messages[key], params);
+    }
+
+    formatEventCount(count) {
+        const forms = this.locale.messages.eventCount;
+        return formatMessage(forms[this.locale.pluralCategory(count)] ?? forms.other, { count });
     }
 
     bindEvents() {
@@ -311,7 +421,8 @@ class Calendar {
         this.prevButton.addEventListener("click", () => this.changeMonth(-1));
         this.nextButton.addEventListener("click", () => this.changeMonth(1));
         this.todayButton.addEventListener("click", () => this.goToToday());
-        this.weekStartSelect.addEventListener("change", () => this.changeWeekStart(Number(this.weekStartSelect.value)));
+        this.weekStartSelect.addEventListener("change", () => this.updateSettings({ weekStart: Number(this.weekStartSelect.value) }));
+        this.localeSelect.addEventListener("change", () => this.updateSettings({ locale: this.localeSelect.value }));
         this.modeSelect.addEventListener("change", () => this.setState({ selectionMode: this.modeSelect.value, hoverDate: null }));
         this.grid.addEventListener("click", event => this.handleGridClick(event));
         this.grid.addEventListener("keydown", event => this.handleGridKeydown(event));
@@ -325,7 +436,7 @@ class Calendar {
     }
 
     openDialog() {
-        this.dialogTitle.textContent = `New event · ${formatDateLabel(this.state.selectedDate)}`;
+        this.dialogTitle.textContent = this.t("newEvent", { date: this.locale.formatDate(this.state.selectedDate) });
         this.dialog.showModal();
     }
 
@@ -365,9 +476,10 @@ class Calendar {
         this.setState({ events });
     }
 
-    changeWeekStart(weekStart) {
-        saveObject(this.settingsKey, { weekStart });
-        this.setState({ weekStart });
+    updateSettings(patch) {
+        const { weekStart, locale } = { ...this.state, ...patch };
+        saveObject(this.settingsKey, { weekStart, locale });
+        this.setState(patch);
     }
 
     changeMonth(delta) {
@@ -482,7 +594,8 @@ class Calendar {
 
     render() {
         const { year, month, weekStart, selectionMode } = this.state;
-        this.title.textContent = `${MONTHS[month]} ${year}`;
+        this.renderLocale();
+        this.title.textContent = this.locale.formatTitle(year, month);
 
         this.ensureYearOption(year);
         this.yearSelect.value = String(year);
@@ -495,6 +608,38 @@ class Calendar {
         this.renderAgenda();
     }
 
+    renderLocale() {
+        const code = this.state.locale;
+        if (this.locale?.code === code) {
+            return;
+        }
+
+        this.locale = createLocale(code);
+        this.root.lang = code;
+        this.localeSelect.value = code;
+
+        this.root.querySelectorAll("[data-i18n]").forEach(element => {
+            element.textContent = this.t(element.dataset.i18n);
+        });
+        this.root.querySelectorAll("[data-i18n-aria-label]").forEach(element => {
+            element.setAttribute("aria-label", this.t(element.dataset.i18nAriaLabel));
+        });
+
+        Array.from(this.monthSelect.options).forEach((option, month) => {
+            option.textContent = this.locale.months[month];
+        });
+        Array.from(this.weekStartSelect.options).forEach(option => {
+            option.textContent = this.t("startsOn", { day: this.locale.weekdays[Number(option.value)].long });
+        });
+        this.weekdayCells.forEach((cell, weekday) => {
+            const { long, short, narrow } = this.locale.weekdays[weekday];
+            const [shortLabel, narrowLabel] = cell.children;
+            cell.setAttribute("aria-label", long);
+            shortLabel.textContent = short;
+            narrowLabel.textContent = narrow;
+        });
+    }
+
     renderAgenda() {
         const isRange = this.state.selectionMode === "range";
         const { title, entries, canAdd } = isRange ? this.getRangeAgenda() : this.getSingleAgenda();
@@ -505,7 +650,7 @@ class Calendar {
         if (!entries) {
             this.agendaList.replaceChildren();
         } else if (!entries.length) {
-            this.agendaList.replaceChildren(createElement("li", { classes: ["agenda-empty"], text: "No events" }));
+            this.agendaList.replaceChildren(createElement("li", { classes: ["agenda-empty"], text: this.t("noEvents") }));
         } else {
             this.agendaList.replaceChildren(...entries.map(entry => this.createEventItem(entry, isRange)));
         }
@@ -514,37 +659,40 @@ class Calendar {
     getSingleAgenda() {
         const { selectedDate, events } = this.state;
         if (!selectedDate) {
-            return { title: "Select a date to see its events", entries: null, canAdd: false };
+            return { title: this.t("selectDate"), entries: null, canAdd: false };
         }
         const entries = (events[selectedDate] ?? []).map(event => ({ date: selectedDate, event }));
-        return { title: formatDateLabel(selectedDate), entries, canAdd: true };
+        return { title: this.locale.formatDate(selectedDate), entries, canAdd: true };
     }
 
     getRangeAgenda() {
         const { rangeStart, rangeEnd, events } = this.state;
         if (!rangeStart) {
-            return { title: "Select the first date of the range", entries: null, canAdd: false };
+            return { title: this.t("selectRangeStart"), entries: null, canAdd: false };
         }
         if (!rangeEnd) {
-            return { title: `From ${formatDateLabel(rangeStart)}, select the last date`, entries: null, canAdd: false };
+            return { title: this.t("selectRangeEnd", { date: this.locale.formatDate(rangeStart) }), entries: null, canAdd: false };
         }
         const entries = Object.keys(events)
             .filter(date => date >= rangeStart && date <= rangeEnd)
             .sort()
             .flatMap(date => events[date].map(event => ({ date, event })));
-        return { title: `${formatDateLabel(rangeStart)} – ${formatDateLabel(rangeEnd)}`, entries, canAdd: false };
+        return { title: this.locale.formatRange(rangeStart, rangeEnd), entries, canAdd: false };
     }
 
     createEventItem({ date, event: { id, title, time } }, showDate) {
-        const timeLabel = time || "All day";
+        const timeLabel = time ? this.locale.formatTime(time) : this.t("allDay");
         const item = createElement("li", { classes: ["agenda-item"] });
         item.append(
-            createElement("span", { classes: ["agenda-time"], text: showDate ? `${formatShortDate(date)}, ${timeLabel}` : timeLabel }),
+            createElement("span", {
+                classes: ["agenda-time"],
+                text: showDate ? `${this.locale.formatShortDate(date)}, ${timeLabel}` : timeLabel
+            }),
             createElement("span", { classes: ["agenda-text"], text: title }),
             createElement("button", {
                 classes: ["btn", "btn-sm", "btn-outline-danger"],
-                text: "Delete",
-                attrs: { type: "button", "data-event-id": id, "data-event-date": date, "aria-label": `Delete ${title}` }
+                text: this.t("delete"),
+                attrs: { type: "button", "data-event-id": id, "data-event-date": date, "aria-label": this.t("deleteEvent", { title }) }
             })
         );
         return item;
@@ -559,7 +707,7 @@ class Calendar {
         });
 
         if (this.grid.firstElementChild !== this.weekdayCells[weekStart]) {
-            const orderedCells = WEEKDAYS.map((_, index) => this.weekdayCells[(weekStart + index) % 7]);
+            const orderedCells = this.weekdayCells.map((_, index) => this.weekdayCells[(weekStart + index) % 7]);
             this.grid.prepend(...orderedCells);
         }
     }
@@ -605,7 +753,7 @@ class Calendar {
         const isToday = date === todayKey;
         const { isEndpoint, isBetween, isPressed } = this.getSelectionFlags(date, range);
         const eventCount = events[date]?.length ?? 0;
-        const eventLabel = eventCount ? `, ${eventCount} ${eventCount === 1 ? "event" : "events"}` : "";
+        const eventLabel = eventCount ? `, ${this.formatEventCount(eventCount)}` : "";
 
         const cell = createElement("button", {
             classes: ["calendar-day"],
@@ -614,7 +762,7 @@ class Calendar {
                 type: "button",
                 tabindex: date === tabbableDate ? "0" : "-1",
                 "data-date": date,
-                "aria-label": formatDateLabel(date) + eventLabel,
+                "aria-label": this.locale.formatDate(date) + eventLabel,
                 "aria-pressed": String(isPressed)
             }
         });

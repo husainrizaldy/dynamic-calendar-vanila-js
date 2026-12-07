@@ -14,6 +14,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Shareable URL**: the shown month and the selected date are kept in the address bar (`?month=2026-12&date=2026-12-07`). Reloading or sharing the link opens the same view, and the browser's Back / Forward buttons move between visited months (see [URL State](#url-state)).
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
 - **First day of the week**: choose whether weeks start on Sunday or Monday. The choice is saved in `localStorage` (see [Week Start](#week-start)).
+- **Languages**: English and Bahasa Indonesia. Month and weekday names, dates, times, and plurals come from the browser's built-in `Intl` API; the rest of the interface text comes from a small dictionary. The first language follows the browser, and a change is saved in `localStorage` (see [Localization](#localization)).
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
   - below 401px, weekday headers shorten to a single letter.
@@ -41,35 +42,40 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 ```html
 <div class="container" data-calendar>
     <div class="d-flex flex-wrap gap-2 mb-fluid">
-        <select class="form-select" data-calendar-year aria-label="Year"></select>
-        <select class="form-select" data-calendar-month aria-label="Month"></select>
-        <button type="button" class="btn" data-calendar-today>Today</button>
-        <select class="form-select" data-calendar-week-start aria-label="First day of the week">
+        <select class="form-select" data-calendar-year aria-label="Year" data-i18n-aria-label="year"></select>
+        <select class="form-select" data-calendar-month aria-label="Month" data-i18n-aria-label="month"></select>
+        <button type="button" data-calendar-today class="btn" data-i18n="today">Today</button>
+        <select class="form-select" data-calendar-week-start aria-label="First day of the week" data-i18n-aria-label="weekStart">
             <option value="0">Starts Sunday</option>
             <option value="1">Starts Monday</option>
         </select>
-        <select class="form-select" data-calendar-mode aria-label="Selection mode">
-            <option value="single">Single date</option>
-            <option value="range">Date range</option>
+        <select class="form-select" data-calendar-mode aria-label="Selection mode" data-i18n-aria-label="mode">
+            <option value="single" data-i18n="single">Single date</option>
+            <option value="range" data-i18n="range">Date range</option>
+        </select>
+        <select class="form-select" data-calendar-locale aria-label="Language" data-i18n-aria-label="language">
+            <option value="en-US">English</option>
+            <option value="id-ID">Bahasa Indonesia</option>
         </select>
     </div>
     <div class="calendar-header mb-fluid">
-        <button type="button" class="btn btn-outline-danger btn-square-md-down" data-calendar-prev aria-label="Previous month">
+        <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month" data-i18n-aria-label="previousMonth">
             <span class="btn-icon d-md-none" aria-hidden="true">&lsaquo;</span>
-            <span class="d-none d-md-inline" aria-hidden="true">Previous</span>
+            <span class="d-none d-md-inline" aria-hidden="true" data-i18n="previous">Previous</span>
         </button>
         <div class="calendar-title" data-calendar-title aria-live="polite"></div>
-        <button type="button" class="btn btn-outline-danger btn-square-md-down" data-calendar-next aria-label="Next month">
-            <span class="d-none d-md-inline" aria-hidden="true">Next</span>
+        <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month" data-i18n-aria-label="nextMonth">
+            <span class="d-none d-md-inline" aria-hidden="true" data-i18n="next">Next</span>
             <span class="btn-icon d-md-none" aria-hidden="true">&rsaquo;</span>
         </button>
     </div>
+
     <div class="calendar-grid" data-calendar-grid></div>
 
     <section class="agenda">
         <div class="agenda-header">
             <h2 class="agenda-title" data-calendar-agenda-title tabindex="-1"></h2>
-            <button type="button" class="btn btn-sm" data-calendar-add>Add event</button>
+            <button type="button" data-calendar-add class="btn btn-sm" data-i18n="addEvent">Add event</button>
         </div>
         <ul class="agenda-list" data-calendar-agenda-list></ul>
     </section>
@@ -78,16 +84,16 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
         <form method="dialog" class="dialog-form" data-calendar-form>
             <h2 class="dialog-title" data-calendar-dialog-title></h2>
             <label class="form-label">
-                Title
+                <span data-i18n="eventTitle">Title</span>
                 <input class="form-control" name="title" required maxlength="80" pattern=".*\S.*" autocomplete="off">
             </label>
             <label class="form-label">
-                Time
+                <span data-i18n="eventTime">Time</span>
                 <input class="form-control" type="time" name="time">
             </label>
             <div class="dialog-actions">
-                <button type="submit" class="btn btn-outline-danger" value="cancel" formnovalidate>Cancel</button>
-                <button type="submit" class="btn" value="save">Save</button>
+                <button type="submit" class="btn btn-outline-danger" value="cancel" formnovalidate data-i18n="cancel">Cancel</button>
+                <button type="submit" class="btn" value="save" data-i18n="save">Save</button>
             </div>
         </form>
     </dialog>
@@ -105,6 +111,9 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | `data-calendar-today` | Button that jumps to the current month |
 | `data-calendar-week-start` | `<select>` for the first day of the week. Option values are weekday numbers (`0` = Sunday, `1` = Monday, … `6` = Saturday) |
 | `data-calendar-mode` | `<select>` for the selection mode, with the values `single` and `range` |
+| `data-calendar-locale` | `<select>` for the language. Option values are locale codes that have an entry in `MESSAGES` |
+| `data-i18n="key"` | Any element whose text is replaced with the message `key` in the current language |
+| `data-i18n-aria-label="key"` | Any element whose `aria-label` is replaced with the message `key` |
 | `data-calendar-title` | Element showing the current month and year |
 | `data-calendar-grid` | Container the weekday and date cells are rendered into |
 | `data-calendar-agenda-title` | Heading showing the selected date |
@@ -154,13 +163,14 @@ Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch
 
 ## JS Architecture
 
-`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has five parts:
+`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has six parts:
 
-1. **Constants**: `MONTHS`, `WEEKDAYS`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `formatDateLabel`, `formatShortDate`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
-3. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `setParam`.
-4. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
-5. **`Calendar` class**: one instance per `[data-calendar]` element.
+1. **Constants**: `MESSAGES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
+3. **Locale helpers**: `isSupportedLocale`, `getDefaultLocale`, `formatMessage`, `createLocale`.
+4. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `setParam`.
+5. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
+6. **`Calendar` class**: one instance per `[data-calendar]` element.
 
 Inside `Calendar`, data flows in one direction:
 
@@ -169,7 +179,7 @@ user event ──► setState(patch) ──► render() ──► DOM
                                  └─► syncUrl() ──► address bar
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `events`.
+- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `events`.
 - Event handlers don't change the DOM themselves; they call `setState`, which re-renders. The only exceptions are moving focus and opening the dialog.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render. If a date had focus, `renderDays()` moves focus to the new cell of the same date, so re-rendering (e.g. on hover) never drops focus.
@@ -227,7 +237,37 @@ It answers "how many days after the start of the week is this weekday?". The `+ 
 - **Home / End** go to offset `0` and `6` of the current week.
 - `highlightedWeekday` and `data-weekday` keep the real weekday number, so a highlight stays on the same day after the week start changes.
 
-The choice is saved as `{ "weekStart": 1 }` under `calendar-settings` (or `calendar-settings:<name>`). It is a personal preference, not part of the view, so it lives in `localStorage` instead of the URL.
+The choice is saved as `{ "weekStart": 1, "locale": "id-ID" }` under `calendar-settings` (or `calendar-settings:<name>`), together with the language. It is a personal preference, not part of the view, so it lives in `localStorage` instead of the URL.
+
+## Localization
+
+Text comes from two sources:
+
+| What | Where it comes from |
+|---|---|
+| Month and weekday names, dates, date ranges, times, plural forms | `Intl.DateTimeFormat` and `Intl.PluralRules`, built into the browser |
+| Button labels, headings, hints | The `MESSAGES` dictionary in `index.js` |
+
+`createLocale(code)` builds all `Intl` formatters for one language once and returns them with the names and messages. The `Calendar` keeps it in `this.locale` and only rebuilds it when `state.locale` changes.
+
+| Function | `en-US` | `id-ID` |
+|---|---|---|
+| `formatTitle` | December 2026 | Desember 2026 |
+| `formatDate` | December 7, 2026 | 7 Desember 2026 |
+| `formatRange` | December 7 – 12, 2026 | 7–12 Desember 2026 |
+| `formatShortDate` | Dec 7 | 7 Des |
+| `formatTime("09:00")` | 9:00 AM | 9.00 |
+| Weekday names | Sunday / Sun / S | Minggu / Min / M |
+
+- **Names without a list**: month names are made by formatting the 1st of each month in a fixed year, weekday names by formatting the seven days from Sunday 2 January 2000.
+- **Ranges**: `formatRange()` doesn't repeat the parts both dates share ("7–12 Desember 2026" instead of "7 Desember 2026 – 12 Desember 2026").
+- **Plurals**: `Intl.PluralRules` picks the category for a number (`one` or `other` in English, always `other` in Indonesian), and `eventCount` in `MESSAGES` has one template per category.
+- **Placeholders**: messages like `"New event · {date}"` are filled by `formatMessage(template, params)`.
+- **Static text in the HTML** keeps its English text as a default. When the language changes, `renderLocale()` replaces the text of every `[data-i18n]` element and the `aria-label` of every `[data-i18n-aria-label]` element, fills in the month and week start options, updates the weekday headers, and sets `lang` on the calendar root so screen readers use the right pronunciation.
+- **Language names** in the language picker are written in their own language and are not translated, so people can always find their own.
+- **First language**: a saved choice, else the first entry of `navigator.languages` that matches a supported language, else English.
+
+To add a language, add an entry to `MESSAGES` with the same keys and an `<option>` with its code to the language `<select>`. `Intl` handles the dates on its own.
 
 ## Agenda and Storage
 
@@ -280,9 +320,10 @@ Only the query string changes, never the path. The HTML spec allows that on `fil
 - Every interactive cell is a native `<button>`, so Enter and Space work without extra code.
 - Dates with events add the count to their label, e.g. "7 December 2026, 2 events".
 - Selected cells use `aria-pressed`, today's date uses `aria-current="date"`, and the month title is an `aria-live` region.
-- Weekday headers keep the full name in `aria-label`, so screen readers say "Mon" even when only "M" is shown.
+- Weekday headers keep the full name in `aria-label`, so screen readers say "Monday" even when only "M" is shown.
+- The calendar root gets a `lang` attribute matching the chosen language.
 - Visible focus outlines via `:focus-visible`, and touch targets of at least 44px for the navigation buttons on small screens.
 
 ## Browser Support
 
-Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, the `<dialog>` element, the History API, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.
+Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.

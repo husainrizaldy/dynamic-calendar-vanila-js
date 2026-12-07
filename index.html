@@ -10,36 +10,40 @@
 
     <div class="container" data-calendar>
         <div class="d-flex flex-wrap gap-2 mb-fluid">
-            <select class="form-select" data-calendar-year aria-label="Year"></select>
-            <select class="form-select" data-calendar-month aria-label="Month"></select>
-            <button type="button" data-calendar-today class="btn">Today</button>
-            <select class="form-select" data-calendar-week-start aria-label="First day of the week">
+            <select class="form-select" data-calendar-year aria-label="Year" data-i18n-aria-label="year"></select>
+            <select class="form-select" data-calendar-month aria-label="Month" data-i18n-aria-label="month"></select>
+            <button type="button" data-calendar-today class="btn" data-i18n="today">Today</button>
+            <select class="form-select" data-calendar-week-start aria-label="First day of the week" data-i18n-aria-label="weekStart">
                 <option value="0">Starts Sunday</option>
                 <option value="1">Starts Monday</option>
             </select>
-            <select class="form-select" data-calendar-mode aria-label="Selection mode">
-                <option value="single">Single date</option>
-                <option value="range">Date range</option>
+            <select class="form-select" data-calendar-mode aria-label="Selection mode" data-i18n-aria-label="mode">
+                <option value="single" data-i18n="single">Single date</option>
+                <option value="range" data-i18n="range">Date range</option>
+            </select>
+            <select class="form-select" data-calendar-locale aria-label="Language" data-i18n-aria-label="language">
+                <option value="en-US">English</option>
+                <option value="id-ID">Bahasa Indonesia</option>
             </select>
         </div>
         <div class="calendar-header mb-fluid">
-            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month">
+            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month" data-i18n-aria-label="previousMonth">
                 <span class="btn-icon d-md-none" aria-hidden="true">&lsaquo;</span>
-                <span class="d-none d-md-inline" aria-hidden="true">Previous</span>
+                <span class="d-none d-md-inline" aria-hidden="true" data-i18n="previous">Previous</span>
             </button>
             <div class="calendar-title" data-calendar-title aria-live="polite"></div>
-            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month">
-                <span class="d-none d-md-inline" aria-hidden="true">Next</span>
+            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month" data-i18n-aria-label="nextMonth">
+                <span class="d-none d-md-inline" aria-hidden="true" data-i18n="next">Next</span>
                 <span class="btn-icon d-md-none" aria-hidden="true">&rsaquo;</span>
             </button>
         </div>
-    
+
         <div class="calendar-grid" data-calendar-grid></div>
 
         <section class="agenda">
             <div class="agenda-header">
                 <h2 class="agenda-title" data-calendar-agenda-title tabindex="-1"></h2>
-                <button type="button" data-calendar-add class="btn btn-sm">Add event</button>
+                <button type="button" data-calendar-add class="btn btn-sm" data-i18n="addEvent">Add event</button>
             </div>
             <ul class="agenda-list" data-calendar-agenda-list></ul>
         </section>
@@ -48,16 +52,16 @@
             <form method="dialog" class="dialog-form" data-calendar-form>
                 <h2 class="dialog-title" data-calendar-dialog-title></h2>
                 <label class="form-label">
-                    Title
+                    <span data-i18n="eventTitle">Title</span>
                     <input class="form-control" name="title" required maxlength="80" pattern=".*\S.*" autocomplete="off">
                 </label>
                 <label class="form-label">
-                    Time
+                    <span data-i18n="eventTime">Time</span>
                     <input class="form-control" type="time" name="time">
                 </label>
                 <div class="dialog-actions">
-                    <button type="submit" class="btn btn-outline-danger" value="cancel" formnovalidate>Cancel</button>
-                    <button type="submit" class="btn" value="save">Save</button>
+                    <button type="submit" class="btn btn-outline-danger" value="cancel" formnovalidate data-i18n="cancel">Cancel</button>
+                    <button type="submit" class="btn" value="save" data-i18n="save">Save</button>
                 </div>
             </form>
         </dialog>

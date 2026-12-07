@@ -8,7 +8,7 @@
 </head>
 <body>
 
-    <div class="container" data-calendar>
+    <div class="container" data-calendar data-holidays="ID">
         <div class="d-flex flex-wrap gap-2 mb-fluid">
             <select class="form-select" data-calendar-year aria-label="Year" data-i18n-aria-label="year"></select>
             <select class="form-select" data-calendar-month aria-label="Month" data-i18n-aria-label="month"></select>
@@ -44,6 +44,7 @@
         </div>
 
         <div class="calendar-grid" data-calendar-grid></div>
+        <p class="calendar-status" data-calendar-holiday-status role="status"></p>
 
         <section class="agenda">
             <div class="agenda-header">

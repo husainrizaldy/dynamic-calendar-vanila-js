@@ -31,7 +31,11 @@ const MESSAGES = {
         selectDate: "Select a date to see its events",
         selectRangeStart: "Select the first date of the range",
         selectRangeEnd: "From {date}, select the last date",
-        eventCount: { one: "{count} event", other: "{count} events" }
+        eventCount: { one: "{count} event", other: "{count} events" },
+        holiday: "Holiday",
+        loadingHolidays: "Loading holidays…",
+        holidaysError: "Couldn't load holidays.",
+        retry: "Try again"
     },
     "id-ID": {
         year: "Tahun",
@@ -64,7 +68,11 @@ const MESSAGES = {
         selectDate: "Pilih tanggal untuk melihat acaranya",
         selectRangeStart: "Pilih tanggal awal rentang",
         selectRangeEnd: "Dari {date}, pilih tanggal akhir",
-        eventCount: { other: "{count} acara" }
+        eventCount: { other: "{count} acara" },
+        holiday: "Hari libur",
+        loadingHolidays: "Memuat hari libur…",
+        holidaysError: "Gagal memuat hari libur.",
+        retry: "Coba lagi"
     }
 };
 const THEMES = ["system", "light", "dark"];
@@ -72,6 +80,9 @@ const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
 const EVENTS_KEY = "calendar-events";
 const SETTINGS_KEY = "calendar-settings";
+const HOLIDAYS_KEY = "calendar-holidays";
+const HOLIDAYS_URL = "https://date.nager.at/api/v3/PublicHolidays";
+const HOLIDAYS_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
 function getDaysInMonth(year, month) {
     return new Date(year, month + 1, 0).getDate();
@@ -233,6 +244,53 @@ function getKeyboardTarget(key, pressedKey, shiftKey, weekStart) {
     }
 }
 
+function getMonthGridRange(year, month, weekStart) {
+    const leadingDays = getWeekdayOffset(getFirstWeekday(year, month), weekStart);
+    const first = dateToKey(new Date(year, month, 1 - leadingDays));
+    return [first, addDaysToKey(first, GRID_CELLS - 1)];
+}
+
+function getYearsInRange([first, last]) {
+    const firstYear = parseDateKey(first).year;
+    const lastYear = parseDateKey(last).year;
+    return Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
+}
+
+function toHolidayMap(items) {
+    return items
+        .filter(item => isValidDateKey(item?.date))
+        .reduce((days, { date, localName, name }) => ({
+            ...days,
+            [date]: [...(days[date] ?? []), { localName, name }]
+        }), {});
+}
+
+async function fetchHolidays(country, year) {
+    const response = await fetch(`${HOLIDAYS_URL}/${year}/${country}`);
+    if (!response.ok) {
+        throw new Error(`Holiday request failed with status ${response.status}`);
+    }
+    const items = await response.json();
+    if (!Array.isArray(items)) {
+        throw new Error("Holiday response is not a list");
+    }
+    return toHolidayMap(items);
+}
+
+function getHolidayCacheKey(country, year) {
+    return `${HOLIDAYS_KEY}:${country}:${year}`;
+}
+
+function loadHolidayCache(country, year, now = Date.now()) {
+    const { savedAt, days } = loadObject(getHolidayCacheKey(country, year));
+    const isFresh = Number.isFinite(savedAt) && now - savedAt < HOLIDAYS_MAX_AGE;
+    return isFresh && days && typeof days === "object" ? days : null;
+}
+
+function saveHolidayCache(country, year, days) {
+    saveObject(getHolidayCacheKey(country, year), { savedAt: Date.now(), days });
+}
+
 function createId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
@@ -284,6 +342,8 @@ class Calendar {
         this.modeSelect = root.querySelector("[data-calendar-mode]");
         this.localeSelect = root.querySelector("[data-calendar-locale]");
         this.themeSelect = root.querySelector("[data-calendar-theme]");
+        this.holidayStatus = root.querySelector("[data-calendar-holiday-status]");
+        this.holidayCountry = root.dataset.holidays?.toUpperCase() || null;
 
         const name = root.dataset.calendar;
         this.eventsKey = name ? `${EVENTS_KEY}:${name}` : EVENTS_KEY;
@@ -306,6 +366,7 @@ class Calendar {
             locale: isSupportedLocale(locale) ? locale : getDefaultLocale(),
             theme: THEMES.includes(theme) ? theme : "system",
             events: loadObject(this.eventsKey),
+            holidays: {},
             ...this.readUrlState()
         };
 
@@ -318,12 +379,71 @@ class Calendar {
         this.bindEvents();
         this.render();
         this.syncUrl({ initial: true });
+        this.loadHolidays();
     }
 
     setState(patch) {
         this.state = { ...this.state, ...patch };
         this.render();
         this.syncUrl();
+        this.loadHolidays();
+    }
+
+    getVisibleRange() {
+        const { year, month, weekStart } = this.state;
+        return getMonthGridRange(year, month, weekStart);
+    }
+
+    loadHolidays() {
+        if (this.holidayCountry) {
+            getYearsInRange(this.getVisibleRange()).forEach(year => this.loadHolidayYear(year));
+        }
+    }
+
+    async loadHolidayYear(year) {
+        if (this.state.holidays[year]) {
+            return;
+        }
+        const country = this.holidayCountry;
+        const cached = loadHolidayCache(country, year);
+        if (cached) {
+            this.setHolidayYear(year, { status: "ready", days: cached });
+            return;
+        }
+
+        this.setHolidayYear(year, { status: "loading" });
+        try {
+            const days = await fetchHolidays(country, year);
+            saveHolidayCache(country, year, days);
+            this.setHolidayYear(year, { status: "ready", days });
+        } catch (error) {
+            console.warn(error);
+            this.setHolidayYear(year, { status: "error" });
+        }
+    }
+
+    setHolidayYear(year, entry) {
+        this.setState({ holidays: { ...this.state.holidays, [year]: entry } });
+    }
+
+    retryHolidays() {
+        const holidays = Object.fromEntries(
+            Object.entries(this.state.holidays).filter(([, entry]) => entry.status !== "error")
+        );
+        this.setState({ holidays });
+    }
+
+    getHolidays(date) {
+        const entry = this.state.holidays[parseDateKey(date).year];
+        const useLocalName = this.locale.code.split("-")[1] === this.holidayCountry;
+        return (entry?.days?.[date] ?? []).map(holiday => useLocalName ? holiday.localName : holiday.name);
+    }
+
+    getHolidayEntries(from, to) {
+        return Object.values(this.state.holidays)
+            .flatMap(entry => Object.keys(entry.days ?? {}))
+            .filter(date => date >= from && date <= to)
+            .flatMap(date => this.getHolidays(date).map(holiday => ({ date, holiday })));
     }
 
     param(name) {
@@ -444,6 +564,11 @@ class Calendar {
         this.form.addEventListener("submit", event => this.handleFormSubmit(event));
         this.dialog.addEventListener("close", () => this.form.reset());
         this.agendaList.addEventListener("click", event => this.handleAgendaClick(event));
+        this.holidayStatus?.addEventListener("click", event => {
+            if (event.target.closest("[data-holiday-retry]")) {
+                this.retryHolidays();
+            }
+        });
         window.addEventListener("popstate", () => this.setState(this.readUrlState()));
     }
 
@@ -619,6 +744,28 @@ class Calendar {
         this.renderWeekdays();
         this.renderDays();
         this.renderAgenda();
+        this.renderHolidayStatus();
+    }
+
+    renderHolidayStatus() {
+        if (!this.holidayStatus) {
+            return;
+        }
+        const statuses = getYearsInRange(this.getVisibleRange()).map(year => this.state.holidays[year]?.status);
+        if (statuses.includes("loading")) {
+            this.holidayStatus.replaceChildren(this.t("loadingHolidays"));
+        } else if (statuses.includes("error")) {
+            this.holidayStatus.replaceChildren(
+                this.t("holidaysError") + " ",
+                createElement("button", {
+                    classes: ["btn", "btn-sm"],
+                    text: this.t("retry"),
+                    attrs: { type: "button", "data-holiday-retry": "" }
+                })
+            );
+        } else {
+            this.holidayStatus.replaceChildren();
+        }
     }
 
     renderTheme() {
@@ -675,7 +822,9 @@ class Calendar {
         } else if (!entries.length) {
             this.agendaList.replaceChildren(createElement("li", { classes: ["agenda-empty"], text: this.t("noEvents") }));
         } else {
-            this.agendaList.replaceChildren(...entries.map(entry => this.createEventItem(entry, isRange)));
+            this.agendaList.replaceChildren(...entries.map(entry => entry.holiday
+                ? this.createHolidayItem(entry, isRange)
+                : this.createEventItem(entry, isRange)));
         }
     }
 
@@ -684,7 +833,10 @@ class Calendar {
         if (!selectedDate) {
             return { title: this.t("selectDate"), entries: null, canAdd: false };
         }
-        const entries = (events[selectedDate] ?? []).map(event => ({ date: selectedDate, event }));
+        const entries = [
+            ...this.getHolidayEntries(selectedDate, selectedDate),
+            ...(events[selectedDate] ?? []).map(event => ({ date: selectedDate, event }))
+        ];
         return { title: this.locale.formatDate(selectedDate), entries, canAdd: true };
     }
 
@@ -696,11 +848,25 @@ class Calendar {
         if (!rangeEnd) {
             return { title: this.t("selectRangeEnd", { date: this.locale.formatDate(rangeStart) }), entries: null, canAdd: false };
         }
-        const entries = Object.keys(events)
+        const eventEntries = Object.keys(events)
             .filter(date => date >= rangeStart && date <= rangeEnd)
-            .sort()
             .flatMap(date => events[date].map(event => ({ date, event })));
+        const entries = [...this.getHolidayEntries(rangeStart, rangeEnd), ...eventEntries]
+            .sort((a, b) => a.date.localeCompare(b.date));
         return { title: this.locale.formatRange(rangeStart, rangeEnd), entries, canAdd: false };
+    }
+
+    createHolidayItem({ date, holiday }, showDate) {
+        const label = this.t("holiday");
+        const item = createElement("li", { classes: ["agenda-item", "agenda-holiday"] });
+        item.append(
+            createElement("span", {
+                classes: ["agenda-time"],
+                text: showDate ? `${this.locale.formatShortDate(date)}, ${label}` : label
+            }),
+            createElement("span", { classes: ["agenda-text"], text: holiday })
+        );
+        return item;
     }
 
     createEventItem({ date, event: { id, title, time } }, showDate) {
@@ -736,8 +902,7 @@ class Calendar {
     }
 
     renderDays() {
-        const { year, month, weekStart } = this.state;
-        const leadingDays = getWeekdayOffset(getFirstWeekday(year, month), weekStart);
+        const [firstDate] = this.getVisibleRange();
         const context = {
             todayKey: getTodayKey(),
             tabbableDate: this.getTabbableDate(),
@@ -747,7 +912,7 @@ class Calendar {
 
         this.dayCells.forEach(cell => cell.remove());
         this.dayCells = Array.from({ length: GRID_CELLS }, (_, index) =>
-            this.createDayCell(new Date(year, month, index - leadingDays + 1), context)
+            this.createDayCell(keyToDate(addDaysToKey(firstDate, index)), context)
         );
         this.grid.append(...this.dayCells);
 
@@ -776,7 +941,8 @@ class Calendar {
         const isToday = date === todayKey;
         const { isEndpoint, isBetween, isPressed } = this.getSelectionFlags(date, range);
         const eventCount = events[date]?.length ?? 0;
-        const eventLabel = eventCount ? `, ${this.formatEventCount(eventCount)}` : "";
+        const holidays = this.getHolidays(date);
+        const extraLabels = [...holidays, ...(eventCount ? [this.formatEventCount(eventCount)] : [])];
 
         const cell = createElement("button", {
             classes: ["calendar-day"],
@@ -785,13 +951,17 @@ class Calendar {
                 type: "button",
                 tabindex: date === tabbableDate ? "0" : "-1",
                 "data-date": date,
-                "aria-label": this.locale.formatDate(date) + eventLabel,
+                "aria-label": [this.locale.formatDate(date), ...extraLabels].join(", "),
                 "aria-pressed": String(isPressed)
             }
         });
         cell.classList.toggle("is-today", isToday);
         cell.classList.toggle("is-outside", cellDate.getMonth() !== viewMonth);
         cell.classList.toggle("has-events", eventCount > 0);
+        cell.classList.toggle("is-holiday", holidays.length > 0);
+        if (holidays.length) {
+            cell.title = holidays.join(", ");
+        }
         cell.classList.toggle("is-highlighted", cellDate.getDay() === highlightedWeekday);
         cell.classList.toggle("in-range", isBetween);
         cell.classList.toggle("active", isEndpoint);

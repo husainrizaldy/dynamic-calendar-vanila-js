@@ -15,6 +15,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
 - **First day of the week**: choose whether weeks start on Sunday or Monday. The choice is saved in `localStorage` (see [Week Start](#week-start)).
 - **Languages**: English and Bahasa Indonesia. Month and weekday names, dates, times, and plurals come from the browser's built-in `Intl` API; the rest of the interface text comes from a small dictionary. The first language follows the browser, and a change is saved in `localStorage` (see [Localization](#localization)).
+- **Public holidays**: national holidays are fetched from a public API, shown in red with their name, and listed in the agenda. A loading message is shown while they load, an error message with a retry button when they fail, and every year is cached in `localStorage` for 30 days (see [Holidays](#holidays)).
 - **Dark mode**: follows the system setting by default, or can be forced to light or dark. The choice is saved in `localStorage` (see [Theming](#theming)).
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
@@ -25,6 +26,8 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 ## Getting Started
 
 Open `index.html` in a modern browser. It works directly from the file system; no server or install is needed.
+
+Public holidays are loaded over the network, so they need an internet connection. The holiday API allows requests from any origin, so this also works from `file://` (see [Holidays](#holidays) for when a local server is needed).
 
 ## Project Structure
 
@@ -41,7 +44,7 @@ Open `index.html` in a modern browser. It works directly from the file system; n
 Any element with `data-calendar` becomes a calendar. The script finds its parts through `data-calendar-*` attributes inside that element, so you can place several independent calendars on one page.
 
 ```html
-<div class="container" data-calendar>
+<div class="container" data-calendar data-holidays="ID">
     <div class="d-flex flex-wrap gap-2 mb-fluid">
         <select class="form-select" data-calendar-year aria-label="Year" data-i18n-aria-label="year"></select>
         <select class="form-select" data-calendar-month aria-label="Month" data-i18n-aria-label="month"></select>
@@ -77,6 +80,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
     </div>
 
     <div class="calendar-grid" data-calendar-grid></div>
+    <p class="calendar-status" data-calendar-holiday-status role="status"></p>
 
     <section class="agenda">
         <div class="agenda-header">
@@ -111,6 +115,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | Attribute | Element |
 |---|---|
 | `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage, settings, and URL parameters |
+| `data-holidays` | Optional, on the root. A two-letter country code (e.g. `ID`, `US`) whose public holidays are loaded. Leave it out to show no holidays |
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
 | `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
@@ -123,6 +128,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | `data-i18n-aria-label="key"` | Any element whose `aria-label` is replaced with the message `key` |
 | `data-calendar-title` | Element showing the current month and year |
 | `data-calendar-grid` | Container the weekday and date cells are rendered into |
+| `data-calendar-holiday-status` | Element showing the holiday loading and error messages |
 | `data-calendar-agenda-title` | Heading showing the selected date |
 | `data-calendar-agenda-list` | `<ul>` the selected date's events are rendered into |
 | `data-calendar-add` | Button that opens the new event dialog |
@@ -137,8 +143,8 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 1. **Tokens**: colors, spacing, radius, and fluid font sizes as custom properties on `:root`. Sizes use `clamp()` so they scale with the viewport without extra breakpoints. Colors use `light-dark()` so each one holds its light and dark value (see [Theming](#theming)).
 2. **Base**: box-sizing reset and `body` defaults.
 3. **Layout**: `.container`.
-4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`).
-5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, `.in-range`, `.has-events`, always combined with a component class, e.g. `.calendar-day.is-today`.
+4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), `.calendar-status`, the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`, `.agenda-holiday`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`).
+5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, `.in-range`, `.has-events`, `.is-holiday`, always combined with a component class, e.g. `.calendar-day.is-today`.
 6. **Utilities**: single-purpose classes (`.d-flex`, `.flex-wrap`, `.gap-2`, `.mb-fluid`, `.d-none`, `.d-sm-*`, `.d-md-*`), marked `!important` so they always win over component styles.
 
 Components expose their changeable values as local custom properties. A variant only overrides those values instead of repeating whole rules:
@@ -196,23 +202,25 @@ The theme is set on `<html>`, not on the calendar root, so the page background c
 
 ## JS Architecture
 
-`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has six parts:
+`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has seven parts:
 
-1. **Constants**: `MESSAGES`, `THEMES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
+1. **Constants**: `MESSAGES`, `THEMES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`, `HOLIDAYS_KEY`, `HOLIDAYS_URL`, `HOLIDAYS_MAX_AGE`.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, `getKeyboardTarget`, `getMonthGridRange`, and `getYearsInRange`. Dates are compared as `YYYY-MM-DD` strings.
 3. **Locale helpers**: `isSupportedLocale`, `getDefaultLocale`, `formatMessage`, `createLocale`.
-4. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `setParam`.
-5. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
-6. **`Calendar` class**: one instance per `[data-calendar]` element.
+4. **Holiday helpers**: `toHolidayMap`, `fetchHolidays`, `getHolidayCacheKey`, `loadHolidayCache`, `saveHolidayCache`.
+5. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `setParam`.
+6. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
+7. **`Calendar` class**: one instance per `[data-calendar]` element.
 
 Inside `Calendar`, data flows in one direction:
 
 ```
 user event ──► setState(patch) ──► render() ──► DOM
-                                 └─► syncUrl() ──► address bar
+                                 ├─► syncUrl() ──► address bar
+                                 └─► loadHolidays() ──► fetch ──► setState(...)
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `theme`, `events`.
+- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `theme`, `events`, `holidays`.
 - Event handlers don't change the DOM themselves; they call `setState`, which re-renders. The only exceptions are moving focus and opening the dialog.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render. If a date had focus, `renderDays()` moves focus to the new cell of the same date, so re-rendering (e.g. on hover) never drops focus.
@@ -327,6 +335,52 @@ The dialog is a native `<dialog>` with `<form method="dialog">`:
 - Validation is plain HTML: `required`, `maxlength="80"`, and `pattern=".*\S.*"` to reject a title made only of spaces. `:user-invalid` marks the field red only after the user has interacted with it.
 - Values are read with `FormData`, and the form is reset on the dialog's `close` event.
 
+## Holidays
+
+`data-holidays="ID"` on the root turns on public holidays for one country. They come from the free [Nager.Date](https://date.nager.at) API, one request per year:
+
+```
+GET https://date.nager.at/api/v3/PublicHolidays/2026/ID
+```
+
+```json
+[
+    { "date": "2026-08-17", "localName": "Hari Ulang Tahun Kemerdekaan Republik Indonesia", "name": "Independence Day" }
+]
+```
+
+`toHolidayMap()` turns the list into an object keyed by date, with a list per date because two holidays can fall on the same day. `state.holidays` holds one entry per year, and each entry goes through three steps:
+
+| Entry | Meaning | Shown as |
+|---|---|---|
+| `{ status: "loading" }` | Request in flight | "Loading holidays…" under the grid |
+| `{ status: "error" }` | Request failed | "Couldn't load holidays." and a **Try again** button |
+| `{ status: "ready", days }` | Holidays known (possibly none) | Red dates and agenda items |
+
+How a year gets loaded:
+
+1. After every `setState`, `loadHolidays()` works out which years the visible grid touches with `getMonthGridRange()` and `getYearsInRange()`. January shows the last days of December, so it can need two years.
+2. `loadHolidayYear(year)` returns at once when the year already has an entry. Because `setState` runs synchronously, the `loading` entry is in place before any second call can start the same request again.
+3. A fresh copy in `localStorage` (`calendar-holidays:ID:2026`, younger than 30 days) is used directly, without a request.
+4. Otherwise it stores `loading`, `await`s `fetchHolidays()`, then stores `ready` and saves the cache, or stores `error` if anything throws.
+
+`fetchHolidays()` is an `async` function: `await fetch(...)` waits for the response headers and `await response.json()` for the body. `fetch` only rejects on network errors, so a `404` or `500` has to be checked with `response.ok` and turned into an error by hand. A response that isn't a list is treated as an error too.
+
+**Try again** removes the `error` entries from state; the `setState` call that does this runs `loadHolidays()`, which sees the years as missing and requests them again.
+
+- Holiday names follow the language: the local name (`localName`) when the language's region matches the country (`id-ID` and `ID`), else the English name (`name`).
+- A holiday adds its name to the date's `aria-label` and `title`, and its date is shown in red. In the agenda, holidays are listed before the events of the same date and can't be deleted.
+- The cache is shared by all calendars with the same country, because holidays are public data, not personal data.
+
+### Why `file://` sometimes needs a server
+
+A page opened from `file://` has the origin `null`. A `fetch` to another origin is only allowed when the response says so with `Access-Control-Allow-Origin`. Nager.Date answers `Access-Control-Allow-Origin: *`, so the request works even from `file://`. Two things don't:
+
+- `fetch("holidays.json")` for a file next to the page: browsers refuse to `fetch` `file://` URLs.
+- An API that only allows specific origins, such as `http://localhost:5500`.
+
+For those, serve the folder with a local server (e.g. the Live Server extension, or `npx serve`) and open `http://localhost:…` instead.
+
 ## URL State
 
 The URL is a second place the view is stored, next to `this.state`:
@@ -359,4 +413,4 @@ Only the query string changes, never the path. The HTML spec allows that on `fil
 
 ## Browser Support
 
-Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, `light-dark()` (Chrome / Edge 123, Firefox 120, Safari 17.5; older browsers ignore the color tokens and fall back to default colors), the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.
+Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, `light-dark()` (Chrome / Edge 123, Firefox 120, Safari 17.5; older browsers ignore the color tokens and fall back to default colors), the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, `fetch`, and JavaScript ES2020 features such as `async` / `await`, `??`, `?.`, and class syntax.

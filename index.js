@@ -10,6 +10,10 @@ const MESSAGES = {
         single: "Single date",
         range: "Date range",
         language: "Language",
+        theme: "Theme",
+        themeSystem: "System theme",
+        themeLight: "Light",
+        themeDark: "Dark",
         previous: "Previous",
         next: "Next",
         previousMonth: "Previous month",
@@ -39,6 +43,10 @@ const MESSAGES = {
         single: "Satu tanggal",
         range: "Rentang tanggal",
         language: "Bahasa",
+        theme: "Tema",
+        themeSystem: "Tema sistem",
+        themeLight: "Terang",
+        themeDark: "Gelap",
         previous: "Sebelumnya",
         next: "Berikutnya",
         previousMonth: "Bulan sebelumnya",
@@ -59,6 +67,7 @@ const MESSAGES = {
         eventCount: { other: "{count} acara" }
     }
 };
+const THEMES = ["system", "light", "dark"];
 const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
 const EVENTS_KEY = "calendar-events";
@@ -274,13 +283,14 @@ class Calendar {
         this.weekStartSelect = root.querySelector("[data-calendar-week-start]");
         this.modeSelect = root.querySelector("[data-calendar-mode]");
         this.localeSelect = root.querySelector("[data-calendar-locale]");
+        this.themeSelect = root.querySelector("[data-calendar-theme]");
 
         const name = root.dataset.calendar;
         this.eventsKey = name ? `${EVENTS_KEY}:${name}` : EVENTS_KEY;
         this.settingsKey = name ? `${SETTINGS_KEY}:${name}` : SETTINGS_KEY;
         this.paramPrefix = name ? `${name}-` : "";
 
-        const { weekStart, locale } = loadObject(this.settingsKey);
+        const { weekStart, locale, theme } = loadObject(this.settingsKey);
         const today = new Date();
         this.state = {
             year: today.getFullYear(),
@@ -294,6 +304,7 @@ class Calendar {
             highlightedWeekday: null,
             weekStart: isValidWeekday(weekStart) ? weekStart : 0,
             locale: isSupportedLocale(locale) ? locale : getDefaultLocale(),
+            theme: THEMES.includes(theme) ? theme : "system",
             events: loadObject(this.eventsKey),
             ...this.readUrlState()
         };
@@ -423,6 +434,7 @@ class Calendar {
         this.todayButton.addEventListener("click", () => this.goToToday());
         this.weekStartSelect.addEventListener("change", () => this.updateSettings({ weekStart: Number(this.weekStartSelect.value) }));
         this.localeSelect.addEventListener("change", () => this.updateSettings({ locale: this.localeSelect.value }));
+        this.themeSelect.addEventListener("change", () => this.updateSettings({ theme: this.themeSelect.value }));
         this.modeSelect.addEventListener("change", () => this.setState({ selectionMode: this.modeSelect.value, hoverDate: null }));
         this.grid.addEventListener("click", event => this.handleGridClick(event));
         this.grid.addEventListener("keydown", event => this.handleGridKeydown(event));
@@ -477,8 +489,8 @@ class Calendar {
     }
 
     updateSettings(patch) {
-        const { weekStart, locale } = { ...this.state, ...patch };
-        saveObject(this.settingsKey, { weekStart, locale });
+        const { weekStart, locale, theme } = { ...this.state, ...patch };
+        saveObject(this.settingsKey, { weekStart, locale, theme });
         this.setState(patch);
     }
 
@@ -595,6 +607,7 @@ class Calendar {
     render() {
         const { year, month, weekStart, selectionMode } = this.state;
         this.renderLocale();
+        this.renderTheme();
         this.title.textContent = this.locale.formatTitle(year, month);
 
         this.ensureYearOption(year);
@@ -606,6 +619,16 @@ class Calendar {
         this.renderWeekdays();
         this.renderDays();
         this.renderAgenda();
+    }
+
+    renderTheme() {
+        const { theme } = this.state;
+        this.themeSelect.value = theme;
+        if (theme === "system") {
+            delete document.documentElement.dataset.theme;
+        } else {
+            document.documentElement.dataset.theme = theme;
+        }
     }
 
     renderLocale() {

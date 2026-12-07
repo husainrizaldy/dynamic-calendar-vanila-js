@@ -15,6 +15,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Weekday highlight**: click a weekday header (e.g. "Mon") to highlight every date on that weekday. Click again to clear.
 - **First day of the week**: choose whether weeks start on Sunday or Monday. The choice is saved in `localStorage` (see [Week Start](#week-start)).
 - **Languages**: English and Bahasa Indonesia. Month and weekday names, dates, times, and plurals come from the browser's built-in `Intl` API; the rest of the interface text comes from a small dictionary. The first language follows the browser, and a change is saved in `localStorage` (see [Localization](#localization)).
+- **Dark mode**: follows the system setting by default, or can be forced to light or dark. The choice is saved in `localStorage` (see [Theming](#theming)).
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
   - below 401px, weekday headers shorten to a single letter.
@@ -56,6 +57,11 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
         <select class="form-select" data-calendar-locale aria-label="Language" data-i18n-aria-label="language">
             <option value="en-US">English</option>
             <option value="id-ID">Bahasa Indonesia</option>
+        </select>
+        <select class="form-select" data-calendar-theme aria-label="Theme" data-i18n-aria-label="theme">
+            <option value="system" data-i18n="themeSystem">System theme</option>
+            <option value="light" data-i18n="themeLight">Light</option>
+            <option value="dark" data-i18n="themeDark">Dark</option>
         </select>
     </div>
     <div class="calendar-header mb-fluid">
@@ -112,6 +118,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | `data-calendar-week-start` | `<select>` for the first day of the week. Option values are weekday numbers (`0` = Sunday, `1` = Monday, … `6` = Saturday) |
 | `data-calendar-mode` | `<select>` for the selection mode, with the values `single` and `range` |
 | `data-calendar-locale` | `<select>` for the language. Option values are locale codes that have an entry in `MESSAGES` |
+| `data-calendar-theme` | `<select>` for the theme, with the values `system`, `light`, and `dark` |
 | `data-i18n="key"` | Any element whose text is replaced with the message `key` in the current language |
 | `data-i18n-aria-label="key"` | Any element whose `aria-label` is replaced with the message `key` |
 | `data-calendar-title` | Element showing the current month and year |
@@ -127,7 +134,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 
 `style.css` follows a Bootstrap-like approach: small, reusable classes composed in the markup. It is ordered in layers, from general to specific:
 
-1. **Tokens**: colors, spacing, radius, and fluid font sizes as custom properties on `:root`. Sizes use `clamp()` so they scale with the viewport without extra breakpoints.
+1. **Tokens**: colors, spacing, radius, and fluid font sizes as custom properties on `:root`. Sizes use `clamp()` so they scale with the viewport without extra breakpoints. Colors use `light-dark()` so each one holds its light and dark value (see [Theming](#theming)).
 2. **Base**: box-sizing reset and `body` defaults.
 3. **Layout**: `.container`.
 4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`).
@@ -161,11 +168,37 @@ Utilities are mobile-first: the class without an infix applies everywhere, and `
 
 Hover styles are wrapped in `@media (hover: hover)` so they don't stick on touch screens.
 
+### Theming
+
+Every color token is written once, with both values:
+
+```css
+:root {
+    color-scheme: light dark;
+    --color-bg: light-dark(#fff, #121212);
+    --color-text: light-dark(#000, #e8e8e8);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"]  { color-scheme: dark; }
+```
+
+`light-dark(a, b)` picks `a` or `b` from the element's `color-scheme`:
+
+- `color-scheme: light dark` means "follow the system", so the system setting decides.
+- `data-theme="light"` or `"dark"` on `<html>` narrows `color-scheme` to one value and overrides the system.
+
+Nothing else changes between themes: no second list of tokens, and no `@media (prefers-color-scheme)` block. `color-scheme` also switches the browser's own parts (select menus, the time picker, scrollbars) to match.
+
+Components only use semantic tokens such as `--color-surface`, `--color-text`, and `--color-on-accent` (text on a colored background), never raw colors. The dialog backdrop is the one exception, because `::backdrop` doesn't inherit custom properties in older browsers.
+
+The theme is set on `<html>`, not on the calendar root, so the page background changes too. With several calendars on one page, the last one rendered decides.
+
 ## JS Architecture
 
 `index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has six parts:
 
-1. **Constants**: `MESSAGES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`.
+1. **Constants**: `MESSAGES`, `THEMES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`.
 2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, and `getKeyboardTarget`. Dates are compared as `YYYY-MM-DD` strings.
 3. **Locale helpers**: `isSupportedLocale`, `getDefaultLocale`, `formatMessage`, `createLocale`.
 4. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `setParam`.
@@ -179,7 +212,7 @@ user event ──► setState(patch) ──► render() ──► DOM
                                  └─► syncUrl() ──► address bar
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `events`.
+- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `theme`, `events`.
 - Event handlers don't change the DOM themselves; they call `setState`, which re-renders. The only exceptions are moving focus and opening the dialog.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
 - Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render. If a date had focus, `renderDays()` moves focus to the new cell of the same date, so re-rendering (e.g. on hover) never drops focus.
@@ -237,7 +270,7 @@ It answers "how many days after the start of the week is this weekday?". The `+ 
 - **Home / End** go to offset `0` and `6` of the current week.
 - `highlightedWeekday` and `data-weekday` keep the real weekday number, so a highlight stays on the same day after the week start changes.
 
-The choice is saved as `{ "weekStart": 1, "locale": "id-ID" }` under `calendar-settings` (or `calendar-settings:<name>`), together with the language. It is a personal preference, not part of the view, so it lives in `localStorage` instead of the URL.
+The choice is saved as `{ "weekStart": 1, "locale": "id-ID", "theme": "dark" }` under `calendar-settings` (or `calendar-settings:<name>`), together with the language and theme. It is a personal preference, not part of the view, so it lives in `localStorage` instead of the URL.
 
 ## Localization
 
@@ -326,4 +359,4 @@ Only the query string changes, never the path. The HTML spec allows that on `fil
 
 ## Browser Support
 
-Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.
+Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, `light-dark()` (Chrome / Edge 123, Firefox 120, Safari 17.5; older browsers ignore the color tokens and fall back to default colors), the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, and JavaScript ES2020 features such as `??`, `?.`, and class syntax.

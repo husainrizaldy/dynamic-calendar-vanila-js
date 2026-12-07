@@ -17,6 +17,8 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 - **Languages**: English and Bahasa Indonesia. Month and weekday names, dates, times, and plurals come from the browser's built-in `Intl` API; the rest of the interface text comes from a small dictionary. The first language follows the browser, and a change is saved in `localStorage` (see [Localization](#localization)).
 - **Public holidays**: national holidays are fetched from a public API, shown in red with their name, and listed in the agenda. A loading message is shown while they load, an error message with a retry button when they fail, and every year is cached in `localStorage` for 30 days (see [Holidays](#holidays)).
 - **Dark mode**: follows the system setting by default, or can be forced to light or dark. The choice is saved in `localStorage` (see [Theming](#theming)).
+- **Date picker**: the same component, without the toolbar and agenda, opens in a popover under a text field. Picking a date fills the field and closes it; Escape, a click outside, or tabbing away closes it too (see [Date Picker](#date-picker)).
+- **Component events**: every calendar dispatches a `calendar:select` DOM event, so other code can react to a selection without touching the calendar's internals (see [Events](#events)).
 - **Responsive layout** that scales fluidly from small phones to desktop:
   - below 481px, the navigation buttons collapse to ‹ › arrows;
   - below 401px, weekday headers shorten to a single letter.
@@ -116,6 +118,7 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 |---|---|
 | `data-calendar` | Root of one calendar instance. An optional value (e.g. `data-calendar="work"`) gives the instance its own event storage, settings, and URL parameters |
 | `data-holidays` | Optional, on the root. A two-letter country code (e.g. `ID`, `US`) whose public holidays are loaded. Leave it out to show no holidays |
+| `data-sync-url="false"` | Optional, on the root. Keeps the instance out of the address bar (used by the date picker) |
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
 | `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
@@ -136,6 +139,8 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | `data-calendar-dialog-title` | Heading inside the dialog |
 | `data-calendar-form` | `<form method="dialog">` inside the dialog |
 
+Only `data-calendar-grid` is required. Every other part is optional: an instance without a year `<select>` simply has no year picker, one without an agenda list renders no agenda, and one without a theme `<select>` never changes the page theme.
+
 ## CSS Architecture
 
 `style.css` follows a Bootstrap-like approach: small, reusable classes composed in the markup. It is ordered in layers, from general to specific:
@@ -143,9 +148,9 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 1. **Tokens**: colors, spacing, radius, and fluid font sizes as custom properties on `:root`. Sizes use `clamp()` so they scale with the viewport without extra breakpoints. Colors use `light-dark()` so each one holds its light and dark value (see [Theming](#theming)).
 2. **Base**: box-sizing reset and `body` defaults.
 3. **Layout**: `.container`.
-4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), `.calendar-status`, the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`, `.agenda-holiday`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`).
+4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), `.calendar-status`, the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`, `.agenda-holiday`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`), and the date picker parts (`.date-picker`, `.date-picker-field`, `.date-picker-popover`).
 5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, `.in-range`, `.has-events`, `.is-holiday`, always combined with a component class, e.g. `.calendar-day.is-today`.
-6. **Utilities**: single-purpose classes (`.d-flex`, `.flex-wrap`, `.gap-2`, `.mb-fluid`, `.d-none`, `.d-sm-*`, `.d-md-*`), marked `!important` so they always win over component styles.
+6. **Utilities**: single-purpose classes (`.d-flex`, `.flex-wrap`, `.gap-2`, `.mb-2`, `.mb-fluid`, `.d-none`, `.d-sm-*`, `.d-md-*`), marked `!important` so they always win over component styles.
 
 Components expose their changeable values as local custom properties. A variant only overrides those values instead of repeating whole rules:
 
@@ -202,15 +207,16 @@ The theme is set on `<html>`, not on the calendar root, so the page background c
 
 ## JS Architecture
 
-`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has seven parts:
+`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has eight parts:
 
 1. **Constants**: `MESSAGES`, `THEMES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`, `HOLIDAYS_KEY`, `HOLIDAYS_URL`, `HOLIDAYS_MAX_AGE`.
 2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, `getKeyboardTarget`, `getMonthGridRange`, and `getYearsInRange`. Dates are compared as `YYYY-MM-DD` strings.
 3. **Locale helpers**: `isSupportedLocale`, `getDefaultLocale`, `formatMessage`, `createLocale`.
 4. **Holiday helpers**: `toHolidayMap`, `fetchHolidays`, `getHolidayCacheKey`, `loadHolidayCache`, `saveHolidayCache`.
-5. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `setParam`.
-6. **DOM helper**: `createElement(tag, { classes, text, attrs })`.
+5. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `readSettings`, `setParam`.
+6. **DOM helpers**: `setValue(element, value)`, `createElement(tag, { classes, text, attrs })`.
 7. **`Calendar` class**: one instance per `[data-calendar]` element.
+8. **`DatePicker` class**: one instance per `[data-date-picker]` element. It creates the `Calendar` for that element itself, so the startup code skips those roots: `[data-calendar]:not([data-date-picker])`.
 
 Inside `Calendar`, data flows in one direction:
 
@@ -381,6 +387,82 @@ A page opened from `file://` has the origin `null`. A `fetch` to another origin 
 
 For those, serve the folder with a local server (e.g. the Live Server extension, or `npx serve`) and open `http://localhost:…` instead.
 
+## Events
+
+A calendar talks to the rest of the page through DOM events, the same way a native `<input>` fires `change`. Each event is a `CustomEvent` dispatched on the calendar root with `bubbles: true`, so it can be caught on the root or any ancestor:
+
+```js
+document.addEventListener("calendar:select", event => {
+    console.log(event.target, event.detail);
+});
+```
+
+| Event | `detail` | When |
+|---|---|---|
+| `calendar:select` | `{ date: "2026-12-07" }` | A date is clicked or picked with Enter / Space in single mode |
+| `calendar:select` | `{ date: null }` | The selected date is clicked again (deselected) |
+| `calendar:select` | `{ from: "2026-12-01", to: "2026-12-03" }` | A range is completed. Picking the first date doesn't fire |
+
+Events only fire for user actions, not when state is restored from the URL or changed through the methods below. That avoids loops where a listener changes the calendar and gets an event back.
+
+Two public methods let other code control a calendar:
+
+| Method | Effect |
+|---|---|
+| `selectDate(date)` | Selects a `YYYY-MM-DD` date and shows its month. An invalid or empty value clears the selection and shows the current month |
+| `focus()` | Moves focus to the tabbable date in the grid |
+
+Calendars that share a name (the same `data-calendar` value) share their events and settings in `localStorage`. After saving, a calendar dispatches an internal `calendar:storagechange` event on `document`, and the other instances with the same key reload from storage, so an event added in one shows its dot in the other at once. The browser's own `storage` event does the same for other tabs.
+
+## Date Picker
+
+```html
+<div class="date-picker" data-calendar data-date-picker data-sync-url="false" data-holidays="ID">
+    <label class="form-label" for="due-date" data-i18n="dueDate">Due date</label>
+    <div class="date-picker-field">
+        <input class="form-control" id="due-date" name="due-date" data-date-picker-input placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off">
+        <button type="button" class="btn" data-date-picker-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="due-date-popover" aria-label="Choose date" data-i18n-aria-label="chooseDate">
+            <span aria-hidden="true" data-i18n="choose">Choose</span>
+        </button>
+    </div>
+    <div class="date-picker-popover" id="due-date-popover" data-date-picker-popover role="dialog" aria-label="Choose date" data-i18n-aria-label="chooseDate" hidden>
+        <div class="calendar-header mb-2">
+            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square" aria-label="Previous month" data-i18n-aria-label="previousMonth">
+                <span class="btn-icon" aria-hidden="true">&lsaquo;</span>
+            </button>
+            <div class="calendar-title" data-calendar-title aria-live="polite"></div>
+            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square" aria-label="Next month" data-i18n-aria-label="nextMonth">
+                <span class="btn-icon" aria-hidden="true">&rsaquo;</span>
+            </button>
+        </div>
+        <div class="calendar-grid" data-calendar-grid></div>
+    </div>
+</div>
+```
+
+| Attribute | Element |
+|---|---|
+| `data-date-picker` | Root of a date picker. It is also the calendar root, so the label and toggle button are translated with the rest |
+| `data-date-picker-input` | Text field holding the date as `YYYY-MM-DD` |
+| `data-date-picker-toggle` | Button that opens and closes the popover |
+| `data-date-picker-popover` | Element shown under the field, holding the calendar parts |
+
+The picker is built only from the calendar's public API:
+
+- **Opening** calls `calendar.selectDate(input.value)`, removes `hidden`, sets `aria-expanded="true"`, and calls `calendar.focus()`, so the keyboard lands on the field's date.
+- **Picking** a date fires `calendar:select`. The picker writes `detail.date` into the field, closes, and moves focus back to the field. Clicking the selected date again clears the field and keeps the popover open.
+- **Typing** a valid date and leaving the field selects it in the calendar. An invalid one sets a message with `setCustomValidity()`, so the field matches `:user-invalid` and shows the browser's validation bubble on form submit.
+
+It closes in three more ways, each a fundamental browser technique:
+
+| Trigger | How |
+|---|---|
+| Escape | A `keydown` listener on the root. It skips events with `defaultPrevented`, so Escape inside the grid that cancels a range doesn't also close the picker. Focus goes back to the toggle button |
+| Click outside | A `pointerdown` listener on `document`, added only while the popover is open, closes it when `root.contains(event.target)` is false. `pointerdown` fires before focus moves, and covers mouse, touch, and pen |
+| Tab away | A `focusout` listener on the root closes it when `event.relatedTarget` (the element receiving focus) is outside the root. A `null` `relatedTarget` (a click on empty space inside the popover, or switching windows) is ignored |
+
+The picker has no name, so it shares settings and events with the main calendar: it follows its language, week start, and event dots live. `data-sync-url="false"` keeps it out of the URL, and because it has no theme `<select>`, it leaves the page theme alone.
+
 ## URL State
 
 The URL is a second place the view is stored, next to `this.state`:
@@ -409,8 +491,9 @@ Only the query string changes, never the path. The HTML spec allows that on `fil
 - Selected cells use `aria-pressed`, today's date uses `aria-current="date"`, and the month title is an `aria-live` region.
 - Weekday headers keep the full name in `aria-label`, so screen readers say "Monday" even when only "M" is shown.
 - The calendar root gets a `lang` attribute matching the chosen language.
+- The date picker's toggle button has `aria-haspopup="dialog"`, `aria-expanded`, and `aria-controls`, and the popover is a `role="dialog"` with its own label. Focus moves into the grid on open and back to the field or button on close.
 - Visible focus outlines via `:focus-visible`, and touch targets of at least 44px for the navigation buttons on small screens.
 
 ## Browser Support
 
-Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, `light-dark()` (Chrome / Edge 123, Firefox 120, Safari 17.5; older browsers ignore the color tokens and fall back to default colors), the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, `fetch`, and JavaScript ES2020 features such as `async` / `await`, `??`, `?.`, and class syntax.
+Requires a modern evergreen browser (Chrome, Edge, Firefox, Safari). The code relies on CSS `clamp()`, `aspect-ratio`, `:focus-visible`, `:user-invalid`, `light-dark()` (Chrome / Edge 123, Firefox 120, Safari 17.5; older browsers ignore the color tokens and fall back to default colors), the `<dialog>` element, the History API, `Intl.DateTimeFormat` with `formatRange()`, `Intl.PluralRules`, `Object.hasOwn`, `fetch`, `CustomEvent`, and JavaScript ES2020 features such as `async` / `await`, `??`, `?.`, and class syntax.

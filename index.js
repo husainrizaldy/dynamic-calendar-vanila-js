@@ -35,7 +35,11 @@ const MESSAGES = {
         holiday: "Holiday",
         loadingHolidays: "Loading holidays…",
         holidaysError: "Couldn't load holidays.",
-        retry: "Try again"
+        retry: "Try again",
+        dueDate: "Due date",
+        chooseDate: "Choose date",
+        choose: "Choose",
+        invalidDate: "Use the format YYYY-MM-DD"
     },
     "id-ID": {
         year: "Tahun",
@@ -72,7 +76,11 @@ const MESSAGES = {
         holiday: "Hari libur",
         loadingHolidays: "Memuat hari libur…",
         holidaysError: "Gagal memuat hari libur.",
-        retry: "Coba lagi"
+        retry: "Coba lagi",
+        dueDate: "Tenggat",
+        chooseDate: "Pilih tanggal",
+        choose: "Pilih",
+        invalidDate: "Gunakan format YYYY-MM-DD"
     }
 };
 const THEMES = ["system", "light", "dark"];
@@ -312,6 +320,21 @@ function saveObject(storageKey, value) {
     localStorage.setItem(storageKey, JSON.stringify(value));
 }
 
+function readSettings(storageKey) {
+    const { weekStart, locale, theme } = loadObject(storageKey);
+    return {
+        weekStart: isValidWeekday(weekStart) ? weekStart : 0,
+        locale: isSupportedLocale(locale) ? locale : getDefaultLocale(),
+        theme: THEMES.includes(theme) ? theme : "system"
+    };
+}
+
+function setValue(element, value) {
+    if (element) {
+        element.value = String(value);
+    }
+}
+
 function createElement(tag, { classes = [], text, attrs = {} } = {}) {
     const element = document.createElement(tag);
     element.classList.add(...classes);
@@ -349,8 +372,8 @@ class Calendar {
         this.eventsKey = name ? `${EVENTS_KEY}:${name}` : EVENTS_KEY;
         this.settingsKey = name ? `${SETTINGS_KEY}:${name}` : SETTINGS_KEY;
         this.paramPrefix = name ? `${name}-` : "";
+        this.syncsUrl = root.dataset.syncUrl !== "false";
 
-        const { weekStart, locale, theme } = loadObject(this.settingsKey);
         const today = new Date();
         this.state = {
             year: today.getFullYear(),
@@ -362,16 +385,18 @@ class Calendar {
             hoverDate: null,
             focusedDate: null,
             highlightedWeekday: null,
-            weekStart: isValidWeekday(weekStart) ? weekStart : 0,
-            locale: isSupportedLocale(locale) ? locale : getDefaultLocale(),
-            theme: THEMES.includes(theme) ? theme : "system",
+            ...readSettings(this.settingsKey),
             events: loadObject(this.eventsKey),
             holidays: {},
-            ...this.readUrlState()
+            ...(this.syncsUrl ? this.readUrlState() : {})
         };
 
-        this.populateYearSelect();
-        this.populateMonthSelect();
+        if (this.yearSelect) {
+            this.populateYearSelect();
+        }
+        if (this.monthSelect) {
+            this.populateMonthSelect();
+        }
         this.weekdayCells = this.createWeekdayCells();
         this.dayCells = [];
         this.grid.append(...this.weekdayCells);
@@ -446,6 +471,33 @@ class Calendar {
             .flatMap(date => this.getHolidays(date).map(holiday => ({ date, holiday })));
     }
 
+    selectDate(date) {
+        const key = isValidDateKey(date) ? date : null;
+        const { year, month } = key ? parseDateKey(key) : parseDateKey(getTodayKey());
+        this.setState({ year, month, selectedDate: key, focusedDate: key, hoverDate: null });
+    }
+
+    focus() {
+        this.grid.querySelector('[data-date][tabindex="0"]')?.focus();
+    }
+
+    emit(name, detail) {
+        this.root.dispatchEvent(new CustomEvent(`calendar:${name}`, { bubbles: true, detail }));
+    }
+
+    saveStored(storageKey, value) {
+        saveObject(storageKey, value);
+        document.dispatchEvent(new CustomEvent("calendar:storagechange", { detail: { key: storageKey, source: this } }));
+    }
+
+    handleStorageChange(storageKey) {
+        if (storageKey === this.eventsKey) {
+            this.setState({ events: loadObject(this.eventsKey) });
+        } else if (storageKey === this.settingsKey) {
+            this.setState(readSettings(this.settingsKey));
+        }
+    }
+
     param(name) {
         return this.paramPrefix + name;
     }
@@ -474,6 +526,9 @@ class Calendar {
     }
 
     syncUrl({ initial = false } = {}) {
+        if (!this.syncsUrl) {
+            return;
+        }
         const { year, month, selectionMode, selectedDate, rangeStart, rangeEnd } = this.state;
         const isRange = selectionMode === "range";
         const params = new URLSearchParams(location.search);
@@ -547,29 +602,37 @@ class Calendar {
     }
 
     bindEvents() {
-        this.yearSelect.addEventListener("change", () => this.setState({ year: Number(this.yearSelect.value) }));
-        this.monthSelect.addEventListener("change", () => this.setState({ month: Number(this.monthSelect.value) }));
-        this.prevButton.addEventListener("click", () => this.changeMonth(-1));
-        this.nextButton.addEventListener("click", () => this.changeMonth(1));
-        this.todayButton.addEventListener("click", () => this.goToToday());
-        this.weekStartSelect.addEventListener("change", () => this.updateSettings({ weekStart: Number(this.weekStartSelect.value) }));
-        this.localeSelect.addEventListener("change", () => this.updateSettings({ locale: this.localeSelect.value }));
-        this.themeSelect.addEventListener("change", () => this.updateSettings({ theme: this.themeSelect.value }));
-        this.modeSelect.addEventListener("change", () => this.setState({ selectionMode: this.modeSelect.value, hoverDate: null }));
+        this.yearSelect?.addEventListener("change", () => this.setState({ year: Number(this.yearSelect.value) }));
+        this.monthSelect?.addEventListener("change", () => this.setState({ month: Number(this.monthSelect.value) }));
+        this.prevButton?.addEventListener("click", () => this.changeMonth(-1));
+        this.nextButton?.addEventListener("click", () => this.changeMonth(1));
+        this.todayButton?.addEventListener("click", () => this.goToToday());
+        this.weekStartSelect?.addEventListener("change", () => this.updateSettings({ weekStart: Number(this.weekStartSelect.value) }));
+        this.localeSelect?.addEventListener("change", () => this.updateSettings({ locale: this.localeSelect.value }));
+        this.themeSelect?.addEventListener("change", () => this.updateSettings({ theme: this.themeSelect.value }));
+        this.modeSelect?.addEventListener("change", () => this.setState({ selectionMode: this.modeSelect.value, hoverDate: null }));
         this.grid.addEventListener("click", event => this.handleGridClick(event));
         this.grid.addEventListener("keydown", event => this.handleGridKeydown(event));
         this.grid.addEventListener("pointerover", event => this.handleGridPointerOver(event));
         this.grid.addEventListener("pointerleave", () => this.setHoverDate(null));
-        this.addButton.addEventListener("click", () => this.openDialog());
-        this.form.addEventListener("submit", event => this.handleFormSubmit(event));
-        this.dialog.addEventListener("close", () => this.form.reset());
-        this.agendaList.addEventListener("click", event => this.handleAgendaClick(event));
+        this.addButton?.addEventListener("click", () => this.openDialog());
+        this.form?.addEventListener("submit", event => this.handleFormSubmit(event));
+        this.dialog?.addEventListener("close", () => this.form.reset());
+        this.agendaList?.addEventListener("click", event => this.handleAgendaClick(event));
         this.holidayStatus?.addEventListener("click", event => {
             if (event.target.closest("[data-holiday-retry]")) {
                 this.retryHolidays();
             }
         });
-        window.addEventListener("popstate", () => this.setState(this.readUrlState()));
+        document.addEventListener("calendar:storagechange", event => {
+            if (event.detail.source !== this) {
+                this.handleStorageChange(event.detail.key);
+            }
+        });
+        window.addEventListener("storage", event => this.handleStorageChange(event.key));
+        if (this.syncsUrl) {
+            window.addEventListener("popstate", () => this.setState(this.readUrlState()));
+        }
     }
 
     openDialog() {
@@ -609,13 +672,13 @@ class Calendar {
     }
 
     updateEvents(events) {
-        saveObject(this.eventsKey, events);
+        this.saveStored(this.eventsKey, events);
         this.setState({ events });
     }
 
     updateSettings(patch) {
         const { weekStart, locale, theme } = { ...this.state, ...patch };
-        saveObject(this.settingsKey, { weekStart, locale, theme });
+        this.saveStored(this.settingsKey, { weekStart, locale, theme });
         this.setState(patch);
     }
 
@@ -700,10 +763,11 @@ class Calendar {
     }
 
     toggleDate(date) {
-        const { selectedDate } = this.state;
         const { year, month } = parseDateKey(date);
-        this.setState({ year, month, focusedDate: date, selectedDate: selectedDate === date ? null : date });
+        const selectedDate = this.state.selectedDate === date ? null : date;
+        this.setState({ year, month, focusedDate: date, selectedDate });
         this.focusDate(date);
+        this.emit("select", { date: selectedDate });
     }
 
     pickRangeDate(date) {
@@ -713,6 +777,9 @@ class Calendar {
             : [date, null];
         this.setState({ year, month, focusedDate: date, hoverDate: null, rangeStart, rangeEnd });
         this.focusDate(date);
+        if (rangeEnd) {
+            this.emit("select", { from: rangeStart, to: rangeEnd });
+        }
     }
 
     getRangeBounds() {
@@ -733,13 +800,16 @@ class Calendar {
         const { year, month, weekStart, selectionMode } = this.state;
         this.renderLocale();
         this.renderTheme();
-        this.title.textContent = this.locale.formatTitle(year, month);
-
-        this.ensureYearOption(year);
-        this.yearSelect.value = String(year);
-        this.monthSelect.value = String(month);
-        this.weekStartSelect.value = String(weekStart);
-        this.modeSelect.value = selectionMode;
+        if (this.title) {
+            this.title.textContent = this.locale.formatTitle(year, month);
+        }
+        if (this.yearSelect) {
+            this.ensureYearOption(year);
+            this.yearSelect.value = String(year);
+        }
+        setValue(this.monthSelect, month);
+        setValue(this.weekStartSelect, weekStart);
+        setValue(this.modeSelect, selectionMode);
 
         this.renderWeekdays();
         this.renderDays();
@@ -769,6 +839,9 @@ class Calendar {
     }
 
     renderTheme() {
+        if (!this.themeSelect) {
+            return;
+        }
         const { theme } = this.state;
         this.themeSelect.value = theme;
         if (theme === "system") {
@@ -786,7 +859,7 @@ class Calendar {
 
         this.locale = createLocale(code);
         this.root.lang = code;
-        this.localeSelect.value = code;
+        setValue(this.localeSelect, code);
 
         this.root.querySelectorAll("[data-i18n]").forEach(element => {
             element.textContent = this.t(element.dataset.i18n);
@@ -795,10 +868,10 @@ class Calendar {
             element.setAttribute("aria-label", this.t(element.dataset.i18nAriaLabel));
         });
 
-        Array.from(this.monthSelect.options).forEach((option, month) => {
+        Array.from(this.monthSelect?.options ?? []).forEach((option, month) => {
             option.textContent = this.locale.months[month];
         });
-        Array.from(this.weekStartSelect.options).forEach(option => {
+        Array.from(this.weekStartSelect?.options ?? []).forEach(option => {
             option.textContent = this.t("startsOn", { day: this.locale.weekdays[Number(option.value)].long });
         });
         this.weekdayCells.forEach((cell, weekday) => {
@@ -811,11 +884,18 @@ class Calendar {
     }
 
     renderAgenda() {
+        if (!this.agendaList) {
+            return;
+        }
         const isRange = this.state.selectionMode === "range";
         const { title, entries, canAdd } = isRange ? this.getRangeAgenda() : this.getSingleAgenda();
 
-        this.addButton.disabled = !canAdd;
-        this.agendaTitle.textContent = title;
+        if (this.addButton) {
+            this.addButton.disabled = !canAdd;
+        }
+        if (this.agendaTitle) {
+            this.agendaTitle.textContent = title;
+        }
 
         if (!entries) {
             this.agendaList.replaceChildren();
@@ -972,4 +1052,82 @@ class Calendar {
     }
 }
 
-document.querySelectorAll("[data-calendar]").forEach(root => new Calendar(root));
+class DatePicker {
+    constructor(root) {
+        this.root = root;
+        this.input = root.querySelector("[data-date-picker-input]");
+        this.toggleButton = root.querySelector("[data-date-picker-toggle]");
+        this.popover = root.querySelector("[data-date-picker-popover]");
+        this.calendar = new Calendar(root);
+        this.handleOutsidePointer = event => {
+            if (!this.root.contains(event.target)) {
+                this.close();
+            }
+        };
+
+        this.toggleButton.addEventListener("click", () => this.isOpen() ? this.close({ focus: this.input }) : this.open());
+        this.input.addEventListener("change", () => this.handleInputChange());
+        root.addEventListener("calendar:select", event => this.handleSelect(event.detail));
+        root.addEventListener("keydown", event => this.handleKeydown(event));
+        root.addEventListener("focusout", event => {
+            if (this.isOpen() && event.relatedTarget && !this.root.contains(event.relatedTarget)) {
+                this.close();
+            }
+        });
+    }
+
+    isOpen() {
+        return !this.popover.hidden;
+    }
+
+    open() {
+        this.calendar.selectDate(this.input.value);
+        this.setOpen(true);
+        this.calendar.focus();
+    }
+
+    close({ focus } = {}) {
+        this.setOpen(false);
+        focus?.focus();
+    }
+
+    setOpen(isOpen) {
+        this.popover.hidden = !isOpen;
+        this.toggleButton.setAttribute("aria-expanded", String(isOpen));
+        if (isOpen) {
+            document.addEventListener("pointerdown", this.handleOutsidePointer);
+        } else {
+            document.removeEventListener("pointerdown", this.handleOutsidePointer);
+        }
+    }
+
+    handleInputChange() {
+        const value = this.input.value.trim();
+        if (isValidDateKey(value)) {
+            this.calendar.selectDate(value);
+        }
+        this.input.setCustomValidity(value === "" || isValidDateKey(value) ? "" : this.calendar.t("invalidDate"));
+    }
+
+    handleSelect(detail) {
+        if (!("date" in detail)) {
+            return;
+        }
+        const { date } = detail;
+        this.input.value = date ?? "";
+        this.input.setCustomValidity("");
+        if (date) {
+            this.close({ focus: this.input });
+        }
+    }
+
+    handleKeydown(event) {
+        if (event.key === "Escape" && this.isOpen() && !event.defaultPrevented) {
+            event.preventDefault();
+            this.close({ focus: this.toggleButton });
+        }
+    }
+}
+
+document.querySelectorAll("[data-calendar]:not([data-date-picker])").forEach(root => new Calendar(root));
+document.querySelectorAll("[data-date-picker]").forEach(root => new DatePicker(root));

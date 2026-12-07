@@ -73,6 +73,30 @@
         </dialog>
     </div>
 
+    <div class="container">
+        <div class="date-picker" data-calendar data-date-picker data-sync-url="false" data-holidays="ID">
+            <label class="form-label" for="due-date" data-i18n="dueDate">Due date</label>
+            <div class="date-picker-field">
+                <input class="form-control" id="due-date" name="due-date" data-date-picker-input placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off">
+                <button type="button" class="btn" data-date-picker-toggle aria-haspopup="dialog" aria-expanded="false" aria-controls="due-date-popover" aria-label="Choose date" data-i18n-aria-label="chooseDate">
+                    <span aria-hidden="true" data-i18n="choose">Choose</span>
+                </button>
+            </div>
+            <div class="date-picker-popover" id="due-date-popover" data-date-picker-popover role="dialog" aria-label="Choose date" data-i18n-aria-label="chooseDate" hidden>
+                <div class="calendar-header mb-2">
+                    <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square" aria-label="Previous month" data-i18n-aria-label="previousMonth">
+                        <span class="btn-icon" aria-hidden="true">&lsaquo;</span>
+                    </button>
+                    <div class="calendar-title" data-calendar-title aria-live="polite"></div>
+                    <button type="button" data-calendar-next class="btn btn-outline-danger btn-square" aria-label="Next month" data-i18n-aria-label="nextMonth">
+                        <span class="btn-icon" aria-hidden="true">&rsaquo;</span>
+                    </button>
+                </div>
+                <div class="calendar-grid" data-calendar-grid></div>
+            </div>
+        </div>
+    </div>
+
     <script src="index.js"></script>
 </body>
 </html>

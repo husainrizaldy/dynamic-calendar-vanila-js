@@ -6,6 +6,7 @@
     --color-danger: #e74c3c;
     --color-today: #aaf;
     --color-selected: #4caf50;
+    --color-range: #dcedc8;
     --color-border: #ddd;
     --color-hover: #f0f0ff;
     --color-muted: #aaa;
@@ -215,6 +216,10 @@ body {
     background-color: var(--color-today);
 }
 
+.calendar-day.in-range {
+    background-color: var(--color-range);
+}
+
 .calendar-day.active {
     color: var(--color-white);
     background-color: var(--color-selected);
@@ -253,7 +258,7 @@ body {
 
 .agenda-item {
     display: grid;
-    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+    grid-template-columns: minmax(4.5rem, auto) minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.5rem;
     padding: 8px;
@@ -309,7 +314,7 @@ body {
         background-color: var(--btn-hover-bg);
     }
 
-    .calendar-day:not(.is-today):not(.active):hover {
+    .calendar-day:not(.is-today):not(.active):not(.in-range):hover {
         background-color: var(--color-hover);
     }
 }

@@ -17,6 +17,10 @@
                 <option value="0">Starts Sunday</option>
                 <option value="1">Starts Monday</option>
             </select>
+            <select class="form-select" data-calendar-mode aria-label="Selection mode">
+                <option value="single">Single date</option>
+                <option value="range">Date range</option>
+            </select>
         </div>
         <div class="calendar-header mb-fluid">
             <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month">
@@ -34,7 +38,7 @@
 
         <section class="agenda">
             <div class="agenda-header">
-                <h2 class="agenda-title" data-calendar-agenda-title></h2>
+                <h2 class="agenda-title" data-calendar-agenda-title tabindex="-1"></h2>
                 <button type="button" data-calendar-add class="btn btn-sm">Add event</button>
             </div>
             <ul class="agenda-list" data-calendar-agenda-list></ul>

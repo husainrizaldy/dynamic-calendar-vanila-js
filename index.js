@@ -1280,5 +1280,46 @@ class DatePicker {
     }
 }
 
-document.querySelectorAll("[data-calendar]:not([data-date-picker])").forEach(root => new Calendar(root));
-document.querySelectorAll("[data-date-picker]").forEach(root => new DatePicker(root));
+if (typeof document !== "undefined") {
+    document.querySelectorAll("[data-calendar]:not([data-date-picker])").forEach(root => new Calendar(root));
+    document.querySelectorAll("[data-date-picker]").forEach(root => new DatePicker(root));
+}
+
+if (typeof module === "object" && module.exports) {
+    module.exports = {
+        MESSAGES,
+        getDaysInMonth,
+        getFirstWeekday,
+        getWeekdayOffset,
+        isValidWeekday,
+        addMonths,
+        toDateKey,
+        parseDateKey,
+        toMonthKey,
+        parseMonthKey,
+        isValidMonthKey,
+        isValidDateKey,
+        dateToKey,
+        keyToDate,
+        isSupportedLocale,
+        formatMessage,
+        createLocale,
+        orderKeys,
+        isKeyInMonth,
+        addDaysToKey,
+        addMonthsToKey,
+        getKeyboardTarget,
+        getMonthGridRange,
+        getWeekRange,
+        getYearRange,
+        getYearsInRange,
+        toHolidayMap,
+        fetchHolidays,
+        getHolidayCacheKey,
+        loadHolidayCache,
+        saveHolidayCache,
+        compareEvents,
+        loadObject,
+        readSettings
+    };
+}

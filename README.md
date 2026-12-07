@@ -25,6 +25,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
   - below 401px, weekday headers shorten to a single letter.
 - **Keyboard navigation** inside the date grid with arrow keys, Home / End, and Page Up / Page Down (see [Keyboard](#keyboard)).
 - **Keyboard and screen reader support** (see [Accessibility](#accessibility)).
+- **Unit tests** for the pure helpers, run with Node's built-in test runner, without any test framework or install (see [Tests](#tests)).
 
 ## Getting Started
 
@@ -39,6 +40,10 @@ Public holidays are loaded over the network, so they need an internet connection
 ├── index.html   Calendar markup with data-calendar-* hooks
 ├── style.css    Design tokens, components, states, and utilities
 ├── index.js     Date helpers and the Calendar class
+├── tests/
+│   ├── dates.test.js     Date keys, arithmetic, keyboard targets, visible ranges
+│   ├── locale.test.js    Messages and Intl formatting
+│   └── storage.test.js   localStorage, settings, events, and holiday fetching
 └── README.md
 ```
 
@@ -214,7 +219,7 @@ The theme is set on `<html>`, not on the calendar root, so the page background c
 
 ## JS Architecture
 
-`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has eight parts:
+`index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has nine parts:
 
 1. **Constants**: `MESSAGES`, `THEMES`, `VIEWS`, `VIEW_UNITS`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`, `HOLIDAYS_KEY`, `HOLIDAYS_URL`, `HOLIDAYS_MAX_AGE`.
 2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, `getKeyboardTarget`, `getMonthGridRange`, `getWeekRange`, `getYearRange`, and `getYearsInRange`. Dates are compared as `YYYY-MM-DD` strings.
@@ -224,6 +229,7 @@ The theme is set on `<html>`, not on the calendar root, so the page background c
 6. **DOM helpers**: `setValue(element, value)`, `createElement(tag, { classes, text, attrs })`.
 7. **`Calendar` class**: one instance per `[data-calendar]` element.
 8. **`DatePicker` class**: one instance per `[data-date-picker]` element. It creates the `Calendar` for that element itself, so the startup code skips those roots: `[data-calendar]:not([data-date-picker])`.
+9. **Startup and exports**: the startup code only runs when `document` exists, and the pure helpers are exported with `module.exports` only when `module` exists. The browser takes the first branch, Node (in the tests) the second, so the same file works in both without a build step.
 
 Inside `Calendar`, data flows in one direction:
 
@@ -522,6 +528,41 @@ Only the query string changes, never the path. The HTML spec allows that on `fil
 - The calendar root gets a `lang` attribute matching the chosen language.
 - The date picker's toggle button has `aria-haspopup="dialog"`, `aria-expanded`, and `aria-controls`, and the popover is a `role="dialog"` with its own label. Focus moves into the grid on open and back to the field or button on close.
 - Visible focus outlines via `:focus-visible`, and touch targets of at least 44px for the navigation buttons on small screens.
+
+## Tests
+
+The pure helpers (no DOM) are tested with Node's built-in test runner and `node:assert`, so there is nothing to install. With Node 20 or newer:
+
+```
+node --test
+```
+
+`node --test` finds every `*.test.js` file in the folder and runs it. A test file loads the helpers with `require("../index.js")`, which works because of the export at the end of `index.js`:
+
+```js
+if (typeof document !== "undefined") {
+    document.querySelectorAll("[data-calendar]:not([data-date-picker])").forEach(root => new Calendar(root));
+}
+
+if (typeof module === "object" && module.exports) {
+    module.exports = { getDaysInMonth, addMonths, toDateKey, ... };
+}
+```
+
+In the browser `module` doesn't exist and in Node `document` doesn't, so each environment only runs the part meant for it. Classes and helpers that touch the DOM are defined but never called in Node.
+
+| File | Covers |
+|---|---|
+| `dates.test.js` | Leap years (2024, 1900, 2000), month and year rollover, key formatting and validation (`2026-02-30` is invalid), clamping in `addMonthsToKey`, keyboard targets with both week starts, and the visible range of each view |
+| `locale.test.js` | Both languages have the same message keys, `formatMessage`, and the `Intl` output for names, dates, ranges, times, and plurals |
+| `storage.test.js` | `loadObject` fallbacks, `readSettings` validation, event sorting, `toHolidayMap`, the 30-day holiday cache, and `fetchHolidays` for success, HTTP errors, bad bodies, and network errors |
+
+Two browser APIs are replaced with small fakes in `storage.test.js`:
+
+- **`localStorage`**: a `Map`-based object on `globalThis`, created fresh in `beforeEach` so tests don't share data.
+- **`fetch`**: an `async` function returning `{ ok, status, json }`, which is all `fetchHolidays` uses. It is restored in `afterEach`. `assert.rejects` checks that the returned promise fails with the expected error.
+
+Dates are built in local time, and the tests pass in any time zone, including ones with daylight saving time (try `TZ=America/Sao_Paulo node --test`).
 
 ## Browser Support
 

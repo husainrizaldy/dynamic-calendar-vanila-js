@@ -16,6 +16,7 @@
     --color-border: light-dark(#ddd, #3a3a3a);
     --color-hover: light-dark(#f0f0ff, #2a2a3d);
     --color-muted: light-dark(#aaa, #8a8a8a);
+    --color-chip: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
 
     --radius: 6px;
     --gap: clamp(3px, 1vw, 8px);
@@ -215,6 +216,82 @@ body {
     border: 1px solid var(--color-border);
 }
 
+.calendar-grid-week .calendar-day {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 4px;
+    min-height: clamp(6rem, 25vw, 10rem);
+    padding: 4px;
+    aspect-ratio: auto;
+}
+
+.calendar-grid-week .calendar-day.has-events::after {
+    content: none;
+}
+
+.calendar-day-items {
+    display: grid;
+    gap: 2px;
+    font-size: 0.7rem;
+    font-weight: 400;
+    text-align: left;
+}
+
+.calendar-day-item {
+    overflow: hidden;
+    padding: 1px 4px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background-color: var(--color-chip);
+    border-radius: 4px;
+}
+
+.calendar-grid-year {
+    --font-day: 0.75rem;
+
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+    gap: var(--space);
+}
+
+.calendar-grid-year .calendar-day {
+    border-color: transparent;
+}
+
+.calendar-mini-month {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+}
+
+.calendar-mini-title {
+    padding: 4px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-primary);
+    background-color: transparent;
+    border: 0;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.calendar-mini-title:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.calendar-mini-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+}
+
+.calendar-mini-weekday {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-muted);
+}
+
 .calendar-day.is-holiday {
     color: var(--color-danger);
     font-weight: 600;
@@ -397,7 +474,8 @@ body {
         background-color: var(--btn-hover-bg);
     }
 
-    .calendar-day:not(.is-today):not(.active):not(.in-range):hover {
+    .calendar-day:not(.is-today):not(.active):not(.in-range):hover,
+    .calendar-mini-title:hover {
         background-color: var(--color-hover);
     }
 }

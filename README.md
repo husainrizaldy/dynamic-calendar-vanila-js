@@ -5,6 +5,7 @@ A responsive, accessible calendar component built with vanilla HTML, CSS, and Ja
 ## Features
 
 - **Month view** for any month and year, with today's date marked. The grid always shows 6 weeks (42 cells), so its height never jumps between months.
+- **Week and Year views**: next to the month view, a week view shows seven tall days with their holidays and events written out, and a year view shows twelve small months. Previous / Next move by one month, week, or year, and the view is kept in the URL (see [Views](#views)).
 - **Adjacent days**: dates from the previous and next month fill the leading and trailing cells in a muted color. Clicking one moves to that month and selects the date.
 - **Navigation** with Previous / Next buttons or the Year and Month dropdowns. Buttons and dropdowns always stay in sync, and the year list grows automatically when you navigate past its initial ±10 year range.
 - **Today button** jumps back to the current month from anywhere.
@@ -51,6 +52,11 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
         <select class="form-select" data-calendar-year aria-label="Year" data-i18n-aria-label="year"></select>
         <select class="form-select" data-calendar-month aria-label="Month" data-i18n-aria-label="month"></select>
         <button type="button" data-calendar-today class="btn" data-i18n="today">Today</button>
+        <select class="form-select" data-calendar-view aria-label="View" data-i18n-aria-label="view">
+            <option value="month" data-i18n="viewMonth">Month</option>
+            <option value="week" data-i18n="viewWeek">Week</option>
+            <option value="year" data-i18n="viewYear">Year</option>
+        </select>
         <select class="form-select" data-calendar-week-start aria-label="First day of the week" data-i18n-aria-label="weekStart">
             <option value="0">Starts Sunday</option>
             <option value="1">Starts Monday</option>
@@ -70,12 +76,12 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
         </select>
     </div>
     <div class="calendar-header mb-fluid">
-        <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month" data-i18n-aria-label="previousMonth">
+        <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month">
             <span class="btn-icon d-md-none" aria-hidden="true">&lsaquo;</span>
             <span class="d-none d-md-inline" aria-hidden="true" data-i18n="previous">Previous</span>
         </button>
         <div class="calendar-title" data-calendar-title aria-live="polite"></div>
-        <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month" data-i18n-aria-label="nextMonth">
+        <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month">
             <span class="d-none d-md-inline" aria-hidden="true" data-i18n="next">Next</span>
             <span class="btn-icon d-md-none" aria-hidden="true">&rsaquo;</span>
         </button>
@@ -121,15 +127,16 @@ Any element with `data-calendar` becomes a calendar. The script finds its parts 
 | `data-sync-url="false"` | Optional, on the root. Keeps the instance out of the address bar (used by the date picker) |
 | `data-calendar-year` | Year `<select>` |
 | `data-calendar-month` | Month `<select>` |
-| `data-calendar-prev` / `data-calendar-next` | Navigation buttons |
+| `data-calendar-prev` / `data-calendar-next` | Navigation buttons. Their `aria-label` is set on every render ("Previous month", "Previous week", or "Previous year") |
 | `data-calendar-today` | Button that jumps to the current month |
+| `data-calendar-view` | `<select>` for the view, with the values `month`, `week`, and `year` |
 | `data-calendar-week-start` | `<select>` for the first day of the week. Option values are weekday numbers (`0` = Sunday, `1` = Monday, … `6` = Saturday) |
 | `data-calendar-mode` | `<select>` for the selection mode, with the values `single` and `range` |
 | `data-calendar-locale` | `<select>` for the language. Option values are locale codes that have an entry in `MESSAGES` |
 | `data-calendar-theme` | `<select>` for the theme, with the values `system`, `light`, and `dark` |
 | `data-i18n="key"` | Any element whose text is replaced with the message `key` in the current language |
 | `data-i18n-aria-label="key"` | Any element whose `aria-label` is replaced with the message `key` |
-| `data-calendar-title` | Element showing the current month and year |
+| `data-calendar-title` | Element showing the current month, week, or year |
 | `data-calendar-grid` | Container the weekday and date cells are rendered into |
 | `data-calendar-holiday-status` | Element showing the holiday loading and error messages |
 | `data-calendar-agenda-title` | Heading showing the selected date |
@@ -148,7 +155,7 @@ Only `data-calendar-grid` is required. Every other part is optional: an instance
 1. **Tokens**: colors, spacing, radius, and fluid font sizes as custom properties on `:root`. Sizes use `clamp()` so they scale with the viewport without extra breakpoints. Colors use `light-dark()` so each one holds its light and dark value (see [Theming](#theming)).
 2. **Base**: box-sizing reset and `body` defaults.
 3. **Layout**: `.container`.
-4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`), `.calendar-status`, the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`, `.agenda-holiday`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`), and the date picker parts (`.date-picker`, `.date-picker-field`, `.date-picker-popover`).
+4. **Components**: `.btn` (with `.btn-sm`), `.form-select`, `.form-control`, `.form-label`, the calendar parts (`.calendar-header`, `.calendar-title`, `.calendar-grid`, `.calendar-weekday`, `.calendar-day`, `.calendar-day-number`, `.calendar-day-items`, `.calendar-day-item`), the year view parts (`.calendar-mini-month`, `.calendar-mini-title`, `.calendar-mini-grid`, `.calendar-mini-weekday`), `.calendar-status`, the agenda parts (`.agenda`, `.agenda-header`, `.agenda-list`, `.agenda-item`, `.agenda-holiday`), and the dialog parts (`.dialog`, `.dialog-form`, `.dialog-actions`), and the date picker parts (`.date-picker`, `.date-picker-field`, `.date-picker-popover`).
 5. **States**: `.active`, `.is-today`, `.is-outside`, `.is-highlighted`, `.in-range`, `.has-events`, `.is-holiday`, always combined with a component class, e.g. `.calendar-day.is-today`.
 6. **Utilities**: single-purpose classes (`.d-flex`, `.flex-wrap`, `.gap-2`, `.mb-2`, `.mb-fluid`, `.d-none`, `.d-sm-*`, `.d-md-*`), marked `!important` so they always win over component styles.
 
@@ -209,8 +216,8 @@ The theme is set on `<html>`, not on the calendar root, so the page background c
 
 `index.js` is a single classic script (not an ES module, so it still runs from `file://`). It has eight parts:
 
-1. **Constants**: `MESSAGES`, `THEMES`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`, `HOLIDAYS_KEY`, `HOLIDAYS_URL`, `HOLIDAYS_MAX_AGE`.
-2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, `getKeyboardTarget`, `getMonthGridRange`, and `getYearsInRange`. Dates are compared as `YYYY-MM-DD` strings.
+1. **Constants**: `MESSAGES`, `THEMES`, `VIEWS`, `VIEW_UNITS`, `YEAR_RANGE`, `GRID_CELLS`, `EVENTS_KEY`, `SETTINGS_KEY`, `HOLIDAYS_KEY`, `HOLIDAYS_URL`, `HOLIDAYS_MAX_AGE`.
+2. **Date helpers**: pure functions with no DOM access, such as `getDaysInMonth`, `getFirstWeekday`, `getWeekdayOffset`, `isValidWeekday`, `addMonths`, `toDateKey`, `parseDateKey`, `toMonthKey`, `parseMonthKey`, `isValidMonthKey`, `isValidDateKey`, `orderKeys`, `addDaysToKey`, `addMonthsToKey`, `getKeyboardTarget`, `getMonthGridRange`, `getWeekRange`, `getYearRange`, and `getYearsInRange`. Dates are compared as `YYYY-MM-DD` strings.
 3. **Locale helpers**: `isSupportedLocale`, `getDefaultLocale`, `formatMessage`, `createLocale`.
 4. **Holiday helpers**: `toHolidayMap`, `fetchHolidays`, `getHolidayCacheKey`, `loadHolidayCache`, `saveHolidayCache`.
 5. **Event, storage, and URL helpers**: `createId`, `compareEvents`, `loadObject`, `saveObject`, `readSettings`, `setParam`.
@@ -226,11 +233,32 @@ user event ──► setState(patch) ──► render() ──► DOM
                                  └─► loadHolidays() ──► fetch ──► setState(...)
 ```
 
-- All state lives in `this.state`: `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `theme`, `events`, `holidays`.
+- All state lives in `this.state`: `view`, `year`, `month`, `selectionMode`, `selectedDate`, `rangeStart`, `rangeEnd`, `hoverDate`, `focusedDate`, `highlightedWeekday`, `weekStart`, `locale`, `theme`, `events`, `holidays`.
 - Event handlers don't change the DOM themselves; they call `setState`, which re-renders. The only exceptions are moving focus and opening the dialog.
 - The grid uses **event delegation**: one `click` listener finds the clicked cell with `event.target.closest("[data-weekday]")` or `closest("[data-date]")`.
-- Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render. If a date had focus, `renderDays()` moves focus to the new cell of the same date, so re-rendering (e.g. on hover) never drops focus.
-- Each of the 42 date cells is built with `new Date(year, month, index - leadingDays + 1)`. `Date` rolls day numbers below 1 or past the month's end over into the adjacent month, so no extra math is needed for the leading and trailing days.
+- Weekday cells are created once and only have their `active` class toggled. Date cells are rebuilt on each render. If a date (or a month title in the year view) had focus, `renderDays()` moves focus to the new element with the same `data-date` (or `data-month`), so re-rendering (e.g. on hover) never drops focus.
+- The grid's date cells are built from the first date of the visible range with `addDaysToKey(firstDate, index)`. `getMonthGridRange()` finds that first date with `new Date(year, month, 1 - leadingDays)`: `Date` rolls day numbers below 1 over into the previous month, so no extra math is needed for the leading and trailing days.
+
+## Views
+
+`state.view` is `month`, `week`, or `year`. Everything that differs between views is answered by a few methods, each with one `switch` on the view, so the rest of the code doesn't need to know which view is shown:
+
+| Question | Method | Month | Week | Year |
+|---|---|---|---|---|
+| Which dates are visible? | `getVisibleRange()` | 42 days around the month (`getMonthGridRange`) | The week of the tabbable date (`getWeekRange`) | 1 January to 31 December (`getYearRange`) |
+| What is the title? | `getTitle()` | December 2026 | December 6 – 12, 2026 | 2026 |
+| What do Previous / Next do? | `step(delta)` | ± 1 month | ± 7 days | ± 1 year |
+| What goes in the grid? | `renderDays()` | Weekday headers + 42 cells | Weekday headers + 7 tall cells | 12 mini months |
+
+Because `getVisibleRange()` is shared, holiday loading works in every view without changes: a week from 27 December to 2 January, or a whole year, simply asks for the years it touches.
+
+**Week view.** The week has no state of its own: it is the week that contains `getTabbableDate()` (the focused, selected, or today's date, or the 1st of the month). `step()` moves `focusedDate` by seven days and updates `year` and `month` with it, so the week, the tabbable date, and the month selects stay in agreement. Arrow keys work unchanged: moving past Saturday focuses next Sunday, and the view follows. Each cell lists its holidays and events as short chips (`.calendar-day-item`, hidden from screen readers because the cell's `aria-label` already says the same).
+
+**Year view.** The grid gets the class `.calendar-grid-year`, the seven weekday buttons are taken out, and twelve `.calendar-mini-month` sections are added. Each has a month title button (`data-month`), narrow weekday letters, empty `<span>`s for the leading days, and one regular date cell per day, so selection, ranges, holidays, event dots, and the keyboard all work as in the month view. Clicking a month title opens that month in the month view. The tabbable date in the year view can be anywhere in the year, not only in the shown month.
+
+- Date cells in the week and year views never get `.is-outside`, since every visible day belongs to the shown period.
+- The view is saved in the URL as `view=week` or `view=year` (left out for `month`). Changing the view uses `pushState`, so Back returns to the previous view.
+- The date picker has no view `<select>`, so it always stays in the month view.
 
 ## Keyboard
 
@@ -246,7 +274,7 @@ The date grid uses a **roving tabindex**: only one date has `tabindex="0"`, all 
 | Enter / Space | Select or deselect the focused date (in range mode: pick the first or last date) |
 | Escape | Cancel a range whose last date isn't picked yet |
 
-Moving past the edge of the month switches the view to that month. When the target month is shorter, the day is clamped (31 March + Page Up → 29 February in a leap year).
+Moving past the edge of the month (or week, or year) switches the view to show the new date. When the target month is shorter, the day is clamped (31 March + Page Up → 29 February in a leap year).
 
 ## Range Selection
 
@@ -427,11 +455,11 @@ Calendars that share a name (the same `data-calendar` value) share their events 
     </div>
     <div class="date-picker-popover" id="due-date-popover" data-date-picker-popover role="dialog" aria-label="Choose date" data-i18n-aria-label="chooseDate" hidden>
         <div class="calendar-header mb-2">
-            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square" aria-label="Previous month" data-i18n-aria-label="previousMonth">
+            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square" aria-label="Previous month">
                 <span class="btn-icon" aria-hidden="true">&lsaquo;</span>
             </button>
             <div class="calendar-title" data-calendar-title aria-live="polite"></div>
-            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square" aria-label="Next month" data-i18n-aria-label="nextMonth">
+            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square" aria-label="Next month">
                 <span class="btn-icon" aria-hidden="true">&rsaquo;</span>
             </button>
         </div>
@@ -470,6 +498,7 @@ The URL is a second place the view is stored, next to `this.state`:
 | Parameter | Format | Meaning |
 |---|---|---|
 | `month` | `YYYY-MM` | Shown month |
+| `view` | `week` or `year` | Shown view, left out for the month view |
 | `date` | `YYYY-MM-DD` | Selected date, left out when nothing is selected |
 | `mode` | `range` | Present only in range mode |
 | `from` / `to` | `YYYY-MM-DD` | First and last date of the range (range mode only). A `to` before `from` is ignored |
@@ -479,7 +508,7 @@ Only the active mode's parameters are written: `date` in single mode, `mode`, `f
 For `data-calendar="work"` the names get a prefix (`work-month`, `work-date`, …), so several calendars can share one URL. Other query parameters are kept as they are.
 
 - **On load**, `readUrlState()` reads the parameters with `URLSearchParams` and merges them into the first state. Invalid values (e.g. `month=2026-13` or `date=2026-02-30`) are ignored. A valid date round-trips through `Date` unchanged, which is how impossible dates are caught.
-- **On every `setState`**, `syncUrl()` writes the state back. Changing the month uses `history.pushState`, which adds a history entry. Selecting a date only uses `history.replaceState`, so clicking dates doesn't fill up the Back button. The first sync on load also uses `replaceState`.
+- **On every `setState`**, `syncUrl()` writes the state back. Changing the month or the view uses `history.pushState`, which adds a history entry. Selecting a date only uses `history.replaceState`, so clicking dates doesn't fill up the Back button. The first sync on load also uses `replaceState`.
 - **On Back / Forward**, the `popstate` event calls `setState(readUrlState())`. The URL then already matches the state, so `syncUrl()` sees nothing to change and doesn't push again. That comparison is what stops a loop between the two.
 
 Only the query string changes, never the path. The HTML spec allows that on `file://` pages too, but browsers have been stricter with `file://` history in the past; if Back / Forward misbehaves there, serve the folder with a local server.

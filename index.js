@@ -18,6 +18,14 @@ const MESSAGES = {
         next: "Next",
         previousMonth: "Previous month",
         nextMonth: "Next month",
+        previousWeek: "Previous week",
+        nextWeek: "Next week",
+        previousYear: "Previous year",
+        nextYear: "Next year",
+        view: "View",
+        viewMonth: "Month",
+        viewWeek: "Week",
+        viewYear: "Year",
         addEvent: "Add event",
         newEvent: "New event · {date}",
         eventTitle: "Title",
@@ -59,6 +67,14 @@ const MESSAGES = {
         next: "Berikutnya",
         previousMonth: "Bulan sebelumnya",
         nextMonth: "Bulan berikutnya",
+        previousWeek: "Pekan sebelumnya",
+        nextWeek: "Pekan berikutnya",
+        previousYear: "Tahun sebelumnya",
+        nextYear: "Tahun berikutnya",
+        view: "Tampilan",
+        viewMonth: "Bulan",
+        viewWeek: "Pekan",
+        viewYear: "Tahun",
         addEvent: "Tambah acara",
         newEvent: "Acara baru · {date}",
         eventTitle: "Judul",
@@ -84,6 +100,8 @@ const MESSAGES = {
     }
 };
 const THEMES = ["system", "light", "dark"];
+const VIEWS = ["month", "week", "year"];
+const VIEW_UNITS = { month: "Month", week: "Week", year: "Year" };
 const YEAR_RANGE = 10;
 const GRID_CELLS = 42;
 const EVENTS_KEY = "calendar-events";
@@ -178,6 +196,7 @@ function createLocale(code) {
     const weekdayShort = format({ weekday: "short" });
     const weekdayNarrow = format({ weekday: "narrow" });
     const title = format({ month: "long", year: "numeric" });
+    const yearOnly = format({ year: "numeric" });
     const fullDate = format({ day: "numeric", month: "long", year: "numeric" });
     const shortDate = format({ day: "numeric", month: "short" });
     const time = format({ hour: "numeric", minute: "2-digit" });
@@ -196,6 +215,7 @@ function createLocale(code) {
             };
         }),
         formatTitle: (year, month) => title.format(new Date(year, month, 1)),
+        formatYear: year => yearOnly.format(new Date(year, 0, 1)),
         formatDate: key => fullDate.format(keyToDate(key)),
         formatShortDate: key => shortDate.format(keyToDate(key)),
         formatRange: (start, end) => fullDate.formatRange(keyToDate(start), keyToDate(end)),
@@ -256,6 +276,15 @@ function getMonthGridRange(year, month, weekStart) {
     const leadingDays = getWeekdayOffset(getFirstWeekday(year, month), weekStart);
     const first = dateToKey(new Date(year, month, 1 - leadingDays));
     return [first, addDaysToKey(first, GRID_CELLS - 1)];
+}
+
+function getWeekRange(key, weekStart) {
+    const first = addDaysToKey(key, -getWeekdayOffset(keyToDate(key).getDay(), weekStart));
+    return [first, addDaysToKey(first, 6)];
+}
+
+function getYearRange(year) {
+    return [toDateKey(year, 0, 1), toDateKey(year, 11, 31)];
 }
 
 function getYearsInRange([first, last]) {
@@ -365,6 +394,7 @@ class Calendar {
         this.modeSelect = root.querySelector("[data-calendar-mode]");
         this.localeSelect = root.querySelector("[data-calendar-locale]");
         this.themeSelect = root.querySelector("[data-calendar-theme]");
+        this.viewSelect = root.querySelector("[data-calendar-view]");
         this.holidayStatus = root.querySelector("[data-calendar-holiday-status]");
         this.holidayCountry = root.dataset.holidays?.toUpperCase() || null;
 
@@ -378,6 +408,7 @@ class Calendar {
         this.state = {
             year: today.getFullYear(),
             month: today.getMonth(),
+            view: "month",
             selectionMode: "single",
             selectedDate: null,
             rangeStart: null,
@@ -398,7 +429,7 @@ class Calendar {
             this.populateMonthSelect();
         }
         this.weekdayCells = this.createWeekdayCells();
-        this.dayCells = [];
+        this.dayContent = [];
         this.grid.append(...this.weekdayCells);
 
         this.bindEvents();
@@ -415,8 +446,21 @@ class Calendar {
     }
 
     getVisibleRange() {
-        const { year, month, weekStart } = this.state;
-        return getMonthGridRange(year, month, weekStart);
+        const { view, year, month, weekStart } = this.state;
+        switch (view) {
+            case "week": return getWeekRange(this.getTabbableDate(), weekStart);
+            case "year": return getYearRange(year);
+            default: return getMonthGridRange(year, month, weekStart);
+        }
+    }
+
+    getTitle() {
+        const { view, year, month } = this.state;
+        switch (view) {
+            case "week": return this.locale.formatRange(...this.getVisibleRange());
+            case "year": return this.locale.formatYear(year);
+            default: return this.locale.formatTitle(year, month);
+        }
     }
 
     loadHolidays() {
@@ -507,9 +551,16 @@ class Calendar {
         const date = params.get(this.param("date"));
         const from = params.get(this.param("from"));
         const to = params.get(this.param("to"));
-        const view = params.get(this.param("month"));
+        const monthParam = params.get(this.param("month"));
+        const viewParam = params.get(this.param("view"));
         const isRange = params.get(this.param("mode")) === "range";
-        const state = { selectionMode: isRange ? "range" : "single", selectedDate: null, rangeStart: null, rangeEnd: null };
+        const state = {
+            view: VIEWS.includes(viewParam) ? viewParam : "month",
+            selectionMode: isRange ? "range" : "single",
+            selectedDate: null,
+            rangeStart: null,
+            rangeEnd: null
+        };
 
         if (isRange && isValidDateKey(from)) {
             const { year, month } = parseDateKey(from);
@@ -519,8 +570,8 @@ class Calendar {
             const { year, month } = parseDateKey(date);
             Object.assign(state, { year, month, selectedDate: date });
         }
-        if (isValidMonthKey(view)) {
-            Object.assign(state, parseMonthKey(view));
+        if (isValidMonthKey(monthParam)) {
+            Object.assign(state, parseMonthKey(monthParam));
         }
         return state;
     }
@@ -529,13 +580,15 @@ class Calendar {
         if (!this.syncsUrl) {
             return;
         }
-        const { year, month, selectionMode, selectedDate, rangeStart, rangeEnd } = this.state;
+        const { view, year, month, selectionMode, selectedDate, rangeStart, rangeEnd } = this.state;
         const isRange = selectionMode === "range";
         const params = new URLSearchParams(location.search);
         const monthKey = toMonthKey(year, month);
         const monthChanged = params.get(this.param("month")) !== monthKey;
+        const viewChanged = (params.get(this.param("view")) ?? "month") !== view;
 
         params.set(this.param("month"), monthKey);
+        setParam(params, this.param("view"), view === "month" ? null : view);
         setParam(params, this.param("mode"), isRange ? "range" : null);
         setParam(params, this.param("date"), isRange ? null : selectedDate);
         setParam(params, this.param("from"), isRange ? rangeStart : null);
@@ -546,7 +599,7 @@ class Calendar {
             return;
         }
         const url = location.pathname + search + location.hash;
-        if (monthChanged && !initial) {
+        if ((monthChanged || viewChanged) && !initial) {
             history.pushState(null, "", url);
         } else {
             history.replaceState(null, "", url);
@@ -604,8 +657,9 @@ class Calendar {
     bindEvents() {
         this.yearSelect?.addEventListener("change", () => this.setState({ year: Number(this.yearSelect.value) }));
         this.monthSelect?.addEventListener("change", () => this.setState({ month: Number(this.monthSelect.value) }));
-        this.prevButton?.addEventListener("click", () => this.changeMonth(-1));
-        this.nextButton?.addEventListener("click", () => this.changeMonth(1));
+        this.prevButton?.addEventListener("click", () => this.step(-1));
+        this.nextButton?.addEventListener("click", () => this.step(1));
+        this.viewSelect?.addEventListener("change", () => this.setState({ view: this.viewSelect.value, hoverDate: null }));
         this.todayButton?.addEventListener("click", () => this.goToToday());
         this.weekStartSelect?.addEventListener("change", () => this.updateSettings({ weekStart: Number(this.weekStartSelect.value) }));
         this.localeSelect?.addEventListener("change", () => this.updateSettings({ locale: this.localeSelect.value }));
@@ -682,17 +736,36 @@ class Calendar {
         this.setState(patch);
     }
 
-    changeMonth(delta) {
-        const { year, month } = this.state;
-        this.setState(addMonths(year, month, delta));
+    step(delta) {
+        const { view, year, month } = this.state;
+        if (view === "week") {
+            const focusedDate = addDaysToKey(this.getTabbableDate(), delta * 7);
+            const target = parseDateKey(focusedDate);
+            this.setState({ year: target.year, month: target.month, focusedDate });
+        } else if (view === "year") {
+            this.setState({ year: year + delta });
+        } else {
+            this.setState(addMonths(year, month, delta));
+        }
     }
 
     goToToday() {
         const today = new Date();
-        this.setState({ year: today.getFullYear(), month: today.getMonth() });
+        this.setState({ year: today.getFullYear(), month: today.getMonth(), focusedDate: getTodayKey() });
+    }
+
+    openMonth(month) {
+        this.setState({ view: "month", month, hoverDate: null });
+        this.focus();
     }
 
     handleGridClick(event) {
+        const monthButton = event.target.closest("[data-month]");
+        if (monthButton) {
+            this.openMonth(Number(monthButton.dataset.month));
+            return;
+        }
+
         const weekdayCell = event.target.closest("[data-weekday]");
         if (weekdayCell) {
             this.toggleWeekday(Number(weekdayCell.dataset.weekday));
@@ -791,18 +864,25 @@ class Calendar {
     }
 
     getTabbableDate() {
-        const { year, month, focusedDate, selectedDate, rangeStart } = this.state;
+        const { view, year, month, focusedDate, selectedDate, rangeStart } = this.state;
+        const isVisible = view === "year"
+            ? key => parseDateKey(key).year === year
+            : key => isKeyInMonth(key, year, month);
         const candidates = [focusedDate, selectedDate, rangeStart, getTodayKey()];
-        return candidates.find(key => key && isKeyInMonth(key, year, month)) ?? toDateKey(year, month, 1);
+        return candidates.find(key => key && isVisible(key)) ?? toDateKey(year, month, 1);
     }
 
     render() {
-        const { year, month, weekStart, selectionMode } = this.state;
+        const { view, year, month, weekStart, selectionMode } = this.state;
+        const unit = VIEW_UNITS[view];
         this.renderLocale();
         this.renderTheme();
         if (this.title) {
-            this.title.textContent = this.locale.formatTitle(year, month);
+            this.title.textContent = this.getTitle();
         }
+        this.prevButton?.setAttribute("aria-label", this.t(`previous${unit}`));
+        this.nextButton?.setAttribute("aria-label", this.t(`next${unit}`));
+        setValue(this.viewSelect, view);
         if (this.yearSelect) {
             this.ensureYearOption(year);
             this.yearSelect.value = String(year);
@@ -968,7 +1048,11 @@ class Calendar {
     }
 
     renderWeekdays() {
-        const { highlightedWeekday, weekStart } = this.state;
+        const { view, highlightedWeekday, weekStart } = this.state;
+        if (view === "year") {
+            this.weekdayCells.forEach(cell => cell.remove());
+            return;
+        }
         this.weekdayCells.forEach((cell, weekday) => {
             const isActive = weekday === highlightedWeekday;
             cell.classList.toggle("active", isActive);
@@ -982,23 +1066,83 @@ class Calendar {
     }
 
     renderDays() {
-        const [firstDate] = this.getVisibleRange();
+        const { view } = this.state;
         const context = {
             todayKey: getTodayKey(),
             tabbableDate: this.getTabbableDate(),
             range: this.getRangeBounds()
         };
-        const focusedCell = this.dayCells.find(cell => cell === document.activeElement);
+        const focusSelector = this.getFocusSelector();
 
-        this.dayCells.forEach(cell => cell.remove());
-        this.dayCells = Array.from({ length: GRID_CELLS }, (_, index) =>
-            this.createDayCell(keyToDate(addDaysToKey(firstDate, index)), context)
-        );
-        this.grid.append(...this.dayCells);
+        this.grid.classList.toggle("calendar-grid-week", view === "week");
+        this.grid.classList.toggle("calendar-grid-year", view === "year");
+        this.dayContent.forEach(node => node.remove());
+        this.dayContent = view === "year" ? this.createYearContent(context) : this.createDayCells(context);
+        this.grid.append(...this.dayContent);
 
-        if (focusedCell) {
-            this.grid.querySelector(`[data-date="${focusedCell.dataset.date}"]`)?.focus();
+        if (focusSelector) {
+            this.grid.querySelector(focusSelector)?.focus();
         }
+    }
+
+    getFocusSelector() {
+        const focused = this.dayContent.find(node => node.contains(document.activeElement)) && document.activeElement;
+        if (focused?.dataset.date) {
+            return `[data-date="${focused.dataset.date}"]`;
+        }
+        if (focused?.dataset.month) {
+            return `[data-month="${focused.dataset.month}"]`;
+        }
+        return null;
+    }
+
+    createDayCells(context) {
+        const [firstDate] = this.getVisibleRange();
+        const count = this.state.view === "week" ? 7 : GRID_CELLS;
+        return Array.from({ length: count }, (_, index) => this.createDayCell(addDaysToKey(firstDate, index), context));
+    }
+
+    createYearContent(context) {
+        const { year } = this.state;
+        return Array.from({ length: 12 }, (_, month) => this.createMiniMonth(year, month, context));
+    }
+
+    createMiniMonth(year, month, context) {
+        const { weekStart } = this.state;
+        const section = createElement("section", { classes: ["calendar-mini-month"] });
+        const grid = createElement("div", { classes: ["calendar-mini-grid"] });
+        const weekdays = Array.from({ length: 7 }, (_, index) => createElement("span", {
+            classes: ["calendar-mini-weekday"],
+            text: this.locale.weekdays[(weekStart + index) % 7].narrow,
+            attrs: { "aria-hidden": "true" }
+        }));
+        const blanks = Array.from({ length: getWeekdayOffset(getFirstWeekday(year, month), weekStart) }, () => createElement("span"));
+        const days = Array.from({ length: getDaysInMonth(year, month) }, (_, index) =>
+            this.createDayCell(toDateKey(year, month, index + 1), context)
+        );
+
+        grid.append(...weekdays, ...blanks, ...days);
+        section.append(
+            createElement("button", {
+                classes: ["calendar-mini-title"],
+                text: this.locale.months[month],
+                attrs: { type: "button", "data-month": month, "aria-label": this.locale.formatTitle(year, month) }
+            }),
+            grid
+        );
+        return section;
+    }
+
+    createDayItems(date, holidays) {
+        const items = createElement("span", { classes: ["calendar-day-items"], attrs: { "aria-hidden": "true" } });
+        items.append(
+            ...holidays.map(holiday => createElement("span", { classes: ["calendar-day-item", "is-holiday-item"], text: holiday })),
+            ...(this.state.events[date] ?? []).map(({ title, time }) => createElement("span", {
+                classes: ["calendar-day-item"],
+                text: time ? `${this.locale.formatTime(time)} ${title}` : title
+            }))
+        );
+        return items;
     }
 
     getSelectionFlags(date, range) {
@@ -1015,9 +1159,9 @@ class Calendar {
         return { isEndpoint, isBetween, isPressed: rangeEnd !== null && (isEndpoint || isBetween) };
     }
 
-    createDayCell(cellDate, { todayKey, tabbableDate, range }) {
-        const { month: viewMonth, highlightedWeekday, events } = this.state;
-        const date = dateToKey(cellDate);
+    createDayCell(date, { todayKey, tabbableDate, range }) {
+        const { view, month: viewMonth, highlightedWeekday, events } = this.state;
+        const cellDate = keyToDate(date);
         const isToday = date === todayKey;
         const { isEndpoint, isBetween, isPressed } = this.getSelectionFlags(date, range);
         const eventCount = events[date]?.length ?? 0;
@@ -1026,7 +1170,6 @@ class Calendar {
 
         const cell = createElement("button", {
             classes: ["calendar-day"],
-            text: cellDate.getDate(),
             attrs: {
                 type: "button",
                 tabindex: date === tabbableDate ? "0" : "-1",
@@ -1035,8 +1178,16 @@ class Calendar {
                 "aria-pressed": String(isPressed)
             }
         });
+        if (view === "week") {
+            cell.append(
+                createElement("span", { classes: ["calendar-day-number"], text: cellDate.getDate() }),
+                this.createDayItems(date, holidays)
+            );
+        } else {
+            cell.textContent = cellDate.getDate();
+        }
         cell.classList.toggle("is-today", isToday);
-        cell.classList.toggle("is-outside", cellDate.getMonth() !== viewMonth);
+        cell.classList.toggle("is-outside", view === "month" && cellDate.getMonth() !== viewMonth);
         cell.classList.toggle("has-events", eventCount > 0);
         cell.classList.toggle("is-holiday", holidays.length > 0);
         if (holidays.length) {

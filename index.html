@@ -13,6 +13,11 @@
             <select class="form-select" data-calendar-year aria-label="Year" data-i18n-aria-label="year"></select>
             <select class="form-select" data-calendar-month aria-label="Month" data-i18n-aria-label="month"></select>
             <button type="button" data-calendar-today class="btn" data-i18n="today">Today</button>
+            <select class="form-select" data-calendar-view aria-label="View" data-i18n-aria-label="view">
+                <option value="month" data-i18n="viewMonth">Month</option>
+                <option value="week" data-i18n="viewWeek">Week</option>
+                <option value="year" data-i18n="viewYear">Year</option>
+            </select>
             <select class="form-select" data-calendar-week-start aria-label="First day of the week" data-i18n-aria-label="weekStart">
                 <option value="0">Starts Sunday</option>
                 <option value="1">Starts Monday</option>
@@ -32,12 +37,12 @@
             </select>
         </div>
         <div class="calendar-header mb-fluid">
-            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month" data-i18n-aria-label="previousMonth">
+            <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square-md-down" aria-label="Previous month">
                 <span class="btn-icon d-md-none" aria-hidden="true">&lsaquo;</span>
                 <span class="d-none d-md-inline" aria-hidden="true" data-i18n="previous">Previous</span>
             </button>
             <div class="calendar-title" data-calendar-title aria-live="polite"></div>
-            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month" data-i18n-aria-label="nextMonth">
+            <button type="button" data-calendar-next class="btn btn-outline-danger btn-square-md-down" aria-label="Next month">
                 <span class="d-none d-md-inline" aria-hidden="true" data-i18n="next">Next</span>
                 <span class="btn-icon d-md-none" aria-hidden="true">&rsaquo;</span>
             </button>
@@ -84,11 +89,11 @@
             </div>
             <div class="date-picker-popover" id="due-date-popover" data-date-picker-popover role="dialog" aria-label="Choose date" data-i18n-aria-label="chooseDate" hidden>
                 <div class="calendar-header mb-2">
-                    <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square" aria-label="Previous month" data-i18n-aria-label="previousMonth">
+                    <button type="button" data-calendar-prev class="btn btn-outline-danger btn-square" aria-label="Previous month">
                         <span class="btn-icon" aria-hidden="true">&lsaquo;</span>
                     </button>
                     <div class="calendar-title" data-calendar-title aria-live="polite"></div>
-                    <button type="button" data-calendar-next class="btn btn-outline-danger btn-square" aria-label="Next month" data-i18n-aria-label="nextMonth">
+                    <button type="button" data-calendar-next class="btn btn-outline-danger btn-square" aria-label="Next month">
                         <span class="btn-icon" aria-hidden="true">&rsaquo;</span>
                     </button>
                 </div>
